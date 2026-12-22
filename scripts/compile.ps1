@@ -29,12 +29,14 @@ function Require-Submodules {
     }
 }
 
-# Locate the RXDK engine CLI: RXDK_CLI (a built Rxdk.Cli.dll) wins; otherwise a
-# sibling RXDK-Tools checkout's built dll, otherwise `dotnet run` against it.
+# Locate the RXDK engine CLI: RXDK_CLI (a built Rxdk.Cli.dll, or the installed
+# single-file Rxdk.Cli.exe) wins; otherwise a sibling RXDK-Tools checkout's built
+# dll, otherwise `dotnet run` against it.
 function Resolve-EngineCli {
     param([string]$RepoRoot)
     if ($env:RXDK_CLI -and (Test-Path -LiteralPath $env:RXDK_CLI)) {
-        return @{ Kind = 'dll'; Path = $env:RXDK_CLI }
+        $kind = if ($env:RXDK_CLI -like '*.exe') { 'exe' } else { 'dll' }
+        return @{ Kind = $kind; Path = $env:RXDK_CLI }
     }
     $toolsRoot = Join-Path (Split-Path $RepoRoot -Parent) 'RXDK-Tools'
     $proj = Join-Path $toolsRoot 'src\Rxdk.Cli'
@@ -59,7 +61,10 @@ $sdkArgs = @('build-sdk', '--repo-root', $Root, '--config', $cfg)
 if ($NoHeaders) { $sdkArgs += '--no-headers' }
 
 Write-Host "==> engine build-sdk --config $cfg" -ForegroundColor Cyan
-if ($cli.Kind -eq 'dll') {
+if ($cli.Kind -eq 'exe') {
+    & $cli.Path @sdkArgs
+}
+elseif ($cli.Kind -eq 'dll') {
     & dotnet $cli.Path @sdkArgs
 }
 else {
