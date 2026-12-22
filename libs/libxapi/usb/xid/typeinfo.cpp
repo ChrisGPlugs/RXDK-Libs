@@ -158,10 +158,45 @@ XID_TYPE_INFORMATION  MouseTypeInfo =
  XDEVICE_TYPE_DEBUG_MOUSE, MouseReportInfoList, NULL, &MouseDefaultPolling, XID_ProcessMouseData,
  XID_BSF_NO_CAPABILITIES|XID_BSF_NO_INITIAL_GET_REPORT, XID_MouseOpen};
 
+//----------------------------------------------
+//  Steel Battalion controller ("Brainbox")
+//----------------------------------------------
+// XID descriptor: bType 0x80, bSubType 0x01, 26-byte input report and 22-byte
+// output report (both including the 2-byte header), interrupt IN and OUT.
+// The output report is the button lights, 4 bits each.
+//#define XID_DEVTYPE_STEEL_BATTALION      0x80 - defined in xid.h
+#define  XID_INPUT_REPORT_ID_MAX_SB        0
+#define  XID_OUTPUT_REPORT_ID_MAX_SB       0
+#define  XID_DEFAULT_MAX_SB                1
+
+DECLARE_XPP_TYPE(XDEVICE_TYPE_STEEL_BATTALION)
+XINPUT_STEEL_BATTALION SteelBattalionDefaults = {{0,0,0},  //No buttons down, toggles off
+                                                 0x8000,0x8000, //Aiming lever centred
+                                                 0,0,0,     //Rotation lever and sight change stick centred
+                                                 0,0,0,     //Pedals released
+                                                 0,         //Tuner dial at 0
+                                                 XINPUT_SB_GEAR_N};
+XID_REPORT_TYPE_INFO SteelBattalionInputReportInfoList[1] = {sizeof(XINPUT_STEEL_BATTALION),(PVOID)&SteelBattalionDefaults};
+XINPUT_STEEL_BATTALION_LIGHTS SteelBattalionLightDefaults = {{0}};  //All lights off
+XID_REPORT_TYPE_INFO SteelBattalionOutputReportInfoList[1] = {sizeof(XINPUT_STEEL_BATTALION_LIGHTS),(PVOID)&SteelBattalionLightDefaults};
+XINPUT_POLLING_PARAMETERS SteelBattalionDefaultPolling = {TRUE,TRUE,0,8,8,0}; //AutoPoll On, Interrupt-OUT, 8 ms in and out
+
+XID_TYPE_INFORMATION  SteelBattalionTypeInfo =
+ {XID_DEVTYPE_STEEL_BATTALION, XID_DEFAULT_MAX_SB, XID_INPUT_REPORT_ID_MAX_SB, XID_OUTPUT_REPORT_ID_MAX_SB,
+ XDEVICE_TYPE_STEEL_BATTALION, SteelBattalionInputReportInfoList, SteelBattalionOutputReportInfoList,
+ &SteelBattalionDefaultPolling, XID_ProcessSteelBattalionData, 0};
+
+// The whole report, header included, must fit the XID report buffers.
+C_ASSERT(sizeof(XINPUT_STEEL_BATTALION) == 24);
+C_ASSERT(sizeof(XINPUT_STEEL_BATTALION_LIGHTS) == 20);
+C_ASSERT(sizeof(XINPUT_STEEL_BATTALION) + XID_REPORT_HEADER <= XID_MAXIMUM_REPORT_SIZE);
+C_ASSERT(sizeof(XINPUT_STEEL_BATTALION_LIGHTS) + XID_REPORT_HEADER <= XID_MAXIMUM_REPORT_SIZE);
+
 XID_TYPE_INFORMATION * const RxdkXidTypeTable[] = {
     &GamepadTypeInfo,
     &KeyboardTypeInfo,
     &IrRemoteTypeInfo,
     &MouseTypeInfo,
+    &SteelBattalionTypeInfo,
 };
 const ULONG RxdkXidTypeTableCount = sizeof(RxdkXidTypeTable) / sizeof(RxdkXidTypeTable[0]);
