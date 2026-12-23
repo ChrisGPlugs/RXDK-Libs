@@ -399,6 +399,28 @@ typedef struct _XINPUT_MOUSE {
 #define XINPUT_DEBUG_MOUSE_XBUTTON1 0x08
 #define XINPUT_DEBUG_MOUSE_XBUTTON2 0x10
 
+// RXDK extension: how the debug mouse was set up when it was opened. The XDK's
+// mouse driver left a mouse in its own report format unless it answered
+// GET_REPORT with more than 4 bytes; RXDK always switches it to the boot format
+// it reads. LEGACY_FAILS means XDK-built titles (and RXDK titles built before
+// this change) would see this mouse connected but get no usable movement.
+typedef struct _XINPUT_DEBUG_MOUSE_INFO {
+    DWORD dwFlags;          // XINPUT_DEBUG_MOUSE_INFO_*
+    BYTE  bGetReportLength; // bytes the mouse answered GET_REPORT with, before the switch
+    BYTE  bXBit;            // where X is in its own report format: bit offset (0xFF unknown)
+    BYTE  bXSize;           //   and size in bits (0 unknown); 8 and 8 for the boot format
+    BYTE  bReserved;
+} XINPUT_DEBUG_MOUSE_INFO, *PXINPUT_DEBUG_MOUSE_INFO;
+
+#define XINPUT_DEBUG_MOUSE_INFO_GET_REPORT     0x01 // the mouse answered GET_REPORT
+#define XINPUT_DEBUG_MOUSE_INFO_DESCRIPTOR     0x02 // its HID report descriptor was read
+#define XINPUT_DEBUG_MOUSE_INFO_REPORT_IDS     0x04 // its own format starts with a report ID
+#define XINPUT_DEBUG_MOUSE_INFO_BOOT_SET       0x08 // it accepted the switch to boot format
+#define XINPUT_DEBUG_MOUSE_INFO_LEGACY_FAILS   0x10 // older (XDK) drivers would not read it
+#define XINPUT_DEBUG_MOUSE_INFO_LEGACY_UNKNOWN 0x20 // could not tell (no descriptor)
+
+XBOXAPI DWORD __attribute__((__stdcall__)) XInputDebugGetMouseInfo(IN HANDLE hDevice, OUT PXINPUT_DEBUG_MOUSE_INFO pInfo);
+
 typedef struct _XINPUT_STATE {
     DWORD dwPacketNumber;
     union {
