@@ -90,9 +90,14 @@ static struct
     HID_MOUSE_LAYOUT        Layout;
 } XID_MouseInfo[XID_MOUSE_INFO_SLOTS];
 
-// Room for the report descriptor of an ordinary mouse; a longer one is read in
-// part, which still covers the buttons, X and Y at its start.
-static UCHAR XID_MouseDescriptor[256];
+// How much of the report descriptor to read. One control transfer may use at
+// most USBD_CONTROL_TD_QUOTA (13) transfer descriptors: setup, status and 10 data
+// packets, which is 80 bytes on a low-speed mouse (8-byte packets); a longer
+// request fails with USBD_STATUS_TRANSFER_TOO_LONG. An ordinary mouse's
+// descriptor fits; a longer one is read in part, which still covers the
+// buttons, X, Y and wheel at its start.
+#define XID_MOUSE_DESCRIPTOR_READ 80
+static UCHAR XID_MouseDescriptor[XID_MOUSE_DESCRIPTOR_READ];
 
 static int XID_MouseInfoSlot(PXID_OPEN_DEVICE OpenDevice)
 {
