@@ -438,6 +438,14 @@ XBOXAPI DWORD __attribute__((__stdcall__)) XInputDebugGetMouseInfo(IN HANDLE hDe
 //  Steel Battalion controller
 //------------------------------------------------------------------------
 // Input report data (the 26-byte XID report minus its 2-byte header).
+//
+// The controller applies no deadzones: the levers, sticks and pedals report raw
+// values, which rest a little off centre or off zero. Steel Battalion itself uses:
+//   rotation lever, sight change X/Y: signed top byte (value >> 8); |v| >= 26 is
+//     moved, below that is the deadzone
+//   pedals: pressed from 10752 (0x2A00) up
+//   aiming lever: no deadzone
+// The game reads sight change Y inverted: signed top byte of (0xFFFF - (WORD)value).
 typedef struct _XINPUT_STEEL_BATTALION {
     WORD wButtons[3];    // 39 buttons; test with XINPUT_SB_BUTTON_DOWN
     WORD wAimingX;       // aiming lever: 0 left .. 0xFFFF right
@@ -445,9 +453,9 @@ typedef struct _XINPUT_STEEL_BATTALION {
     SHORT sRotationLever; // rotation lever: -0x7FFF left .. 0x7FFF right
     SHORT sSightChangeX; // sight change stick (on the rotation lever)
     SHORT sSightChangeY;
-    WORD wLeftPedal;     // pedals: 0 released .. 0xFFFF fully pressed
-    WORD wMiddlePedal;
-    WORD wRightPedal;
+    WORD wLeftPedal;     // pedals: 0 released .. 0xFFFF fully pressed; left = slide step
+    WORD wMiddlePedal;   // brake
+    WORD wRightPedal;    // accelerator
     BYTE bTunerDial;     // low nibble: 0 = 9 o'clock, clockwise, 12 = 6 o'clock
     CHAR cGearLever;     // XINPUT_SB_GEAR_*
 } __attribute__((packed)) XINPUT_STEEL_BATTALION, *PXINPUT_STEEL_BATTALION;
@@ -508,7 +516,9 @@ typedef struct _XINPUT_STEEL_BATTALION_LIGHTS {
     BYTE bLights[20];
 } __attribute__((packed)) XINPUT_STEEL_BATTALION_LIGHTS, *PXINPUT_STEEL_BATTALION_LIGHTS;
 
-// Light numbers (4..41). Lights 4..33 belong to buttons 3..32 (light = button + 1).
+// Light numbers (4..41). Lights 4..33 belong to buttons 3..32 (light = button + 1);
+// there is no light 34. The COMM1..5, START, EJECT and GEAR_R lights are red, the
+// rest green.
 #define XINPUT_SB_LIGHT_EJECT 4
 #define XINPUT_SB_LIGHT_COCKPIT_HATCH 5
 #define XINPUT_SB_LIGHT_IGNITION 6
