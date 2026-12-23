@@ -401,8 +401,8 @@ typedef struct _XINPUT_MOUSE {
 
 // RXDK extension: how the debug mouse was set up when it was opened. The XDK's
 // mouse driver left a mouse in its own report format unless it answered
-// GET_REPORT with more than 4 bytes; RXDK always switches it to the boot format
-// it reads. LEGACY_FAILS means XDK-built titles (and RXDK titles built before
+// GET_REPORT with more than 4 bytes; RXDK reads a wheel mouse in its own format
+// (decoded from its report descriptor) and switches any other to boot format. LEGACY_FAILS means XDK-built titles (and RXDK titles built before
 // this change) would see this mouse connected but get no usable movement.
 typedef struct _XINPUT_DEBUG_MOUSE_INFO {
     DWORD dwFlags;          // XINPUT_DEBUG_MOUSE_INFO_*
@@ -418,6 +418,7 @@ typedef struct _XINPUT_DEBUG_MOUSE_INFO {
 #define XINPUT_DEBUG_MOUSE_INFO_BOOT_SET       0x08 // it accepted the switch to boot format
 #define XINPUT_DEBUG_MOUSE_INFO_LEGACY_FAILS   0x10 // older (XDK) drivers would not read it
 #define XINPUT_DEBUG_MOUSE_INFO_LEGACY_UNKNOWN 0x20 // could not tell (no descriptor)
+#define XINPUT_DEBUG_MOUSE_INFO_REPORT_MODE    0x40 // read in its own format (it has a wheel)
 
 XBOXAPI DWORD __attribute__((__stdcall__)) XInputDebugGetMouseInfo(IN HANDLE hDevice, OUT PXINPUT_DEBUG_MOUSE_INFO pInfo);
 
