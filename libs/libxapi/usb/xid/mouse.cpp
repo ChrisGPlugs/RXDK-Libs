@@ -86,37 +86,45 @@ static struct
 {
     PXID_OPEN_DEVICE        OpenDevice;
     XINPUT_DEBUG_MOUSE_INFO Info;
+    BOOL                    ReportMode;  // read in the mouse's own format with Layout
+    HID_MOUSE_LAYOUT        Layout;
 } XID_MouseInfo[XID_MOUSE_INFO_SLOTS];
 
 // Room for the report descriptor of an ordinary mouse; a longer one is read in
 // part, which still covers the buttons, X and Y at its start.
 static UCHAR XID_MouseDescriptor[256];
 
-static PXINPUT_DEBUG_MOUSE_INFO XID_MouseInfoSlot(PXID_OPEN_DEVICE OpenDevice)
+static int XID_MouseInfoSlot(PXID_OPEN_DEVICE OpenDevice)
 {
     int i, freeSlot = -1;
     for (i = 0; i < XID_MOUSE_INFO_SLOTS; i++)
     {
         if (OpenDevice == XID_MouseInfo[i].OpenDevice)
-            return &XID_MouseInfo[i].Info;
+            return i;
         if (freeSlot < 0 && NULL == XID_MouseInfo[i].OpenDevice)
             freeSlot = i;
     }
     if (freeSlot < 0)
         freeSlot = 0;
     XID_MouseInfo[freeSlot].OpenDevice = OpenDevice;
-    return &XID_MouseInfo[freeSlot].Info;
+    return freeSlot;
 }
+
+#define HID_REPORT_PROTOCOL 0x01
 
 //
 // XInputOpen step for the mouse (XID_TYPE_INFORMATION::pfnOpenDevice).
 //
-// A HID mouse starts in report protocol, its own report format. The driver reads
-// boot-protocol reports (buttons, X, Y, wheel), so the mouse has to be switched.
-// The XDK's XID_MouseOpen switched it only if a GET_REPORT answer was longer than
-// 4 bytes; a mouse that does not answer GET_REPORT, or answers with 4 bytes or
-// fewer, stayed in report protocol and, unless its report format matches the boot
-// format, never moved the pointer. This version always asks for boot protocol.
+// A HID mouse starts in report protocol, its own report format. The XDK's
+// XID_MouseOpen switched it to boot protocol only if a GET_REPORT answer was
+// longer than 4 bytes; a mouse that does not answer GET_REPORT, or answers with 4
+// bytes or fewer, stayed in report protocol and, unless its report format matches
+// the boot format, never moved the pointer. This version picks the format itself:
+//
+//  - a mouse with a wheel whose report descriptor it can decode stays in report
+//    protocol and XID_ProcessMouseData decodes buttons, X, Y and wheel: the boot
+//    format has no wheel, and many mice drop it in boot protocol;
+//  - any other mouse is switched to boot protocol.
 //
 // It still makes the XDK's GET_REPORT, and reads the HID report descriptor, to
 // tell whether the XDK's driver (and RXDK's before this change) would have read
@@ -128,15 +136,26 @@ BOOL __attribute__((fastcall)) XID_MouseOpen(PXID_OPEN_DEVICE OpenDevice)
 {
     PXID_DEVICE_NODE xidNode = OpenDevice->XidNode;
     PXINPUT_DEBUG_MOUSE_INFO info;
-    HID_MOUSE_LAYOUT layout;
+    HID_MOUSE_LAYOUT *layout;
     BOOL legacySwitches = FALSE;
+    BOOL haveLayout = FALSE;
+    ULONG maxReport;
+    int slot;
 
     if (NULL == xidNode)
         return FALSE;
 
-    info = XID_MouseInfoSlot(OpenDevice);
+    slot = XID_MouseInfoSlot(OpenDevice);
+    info = &XID_MouseInfo[slot].Info;
+    layout = &XID_MouseInfo[slot].Layout;
+    XID_MouseInfo[slot].ReportMode = FALSE;
     RtlZeroMemory(info, sizeof(*info));
     info->bXBit = 0xFF;
+
+    // A report must arrive in one interrupt packet and fit ReportForUrb.
+    maxReport = xidNode->MaxPacketIn ? xidNode->MaxPacketIn : 8;
+    if (maxReport > XID_MAXIMUM_REPORT_SIZE)
+        maxReport = XID_MAXIMUM_REPORT_SIZE;
 
     // The XDK's step: GET_REPORT, in whatever protocol the mouse is in now.
     if (!XID_MouseControl(OpenDevice, xidNode,
@@ -163,14 +182,15 @@ BOOL __attribute__((fastcall)) XID_MouseOpen(PXID_OPEN_DEVICE OpenDevice)
     if (USBD_SUCCESS(OpenDevice->Urb.Header.Status) &&
         HidMouseParseDescriptor(XID_MouseDescriptor,
                                 OpenDevice->Urb.ControlTransfer.TransferBufferLength,
-                                &layout))
+                                layout))
     {
+        haveLayout = TRUE;
         info->dwFlags |= XINPUT_DEBUG_MOUSE_INFO_DESCRIPTOR;
-        if (layout.ReportIds)
+        if (layout->ReportIds)
             info->dwFlags |= XINPUT_DEBUG_MOUSE_INFO_REPORT_IDS;
-        info->bXBit = layout.XBit;
-        info->bXSize = layout.XSize;
-        if (!legacySwitches && !HidMouseLayoutIsBoot(&layout))
+        info->bXBit = layout->XBit;
+        info->bXSize = layout->XSize;
+        if (!legacySwitches && !HidMouseLayoutIsBoot(layout))
             info->dwFlags |= XINPUT_DEBUG_MOUSE_INFO_LEGACY_FAILS;
     }
     else if (!legacySwitches)
@@ -178,14 +198,32 @@ BOOL __attribute__((fastcall)) XID_MouseOpen(PXID_OPEN_DEVICE OpenDevice)
         info->dwFlags |= XINPUT_DEBUG_MOUSE_INFO_LEGACY_UNKNOWN;
     }
 
-    // Always boot protocol: the format XID_ProcessMouseData reads.
-    if (!XID_MouseControl(OpenDevice, xidNode,
-                          USB_HOST_TO_DEVICE | USB_CLASS_COMMAND | USB_COMMAND_TO_INTERFACE,
-                          HID_SET_PROTOCOL, HID_BOOT_PROTOCOL,
-                          NULL, 0, 0))
-        return FALSE;
-    if (USBD_SUCCESS(OpenDevice->Urb.Header.Status))
-        info->dwFlags |= XINPUT_DEBUG_MOUSE_INFO_BOOT_SET;
+    if (haveLayout && 0xFF != layout->WheelBit && HidMouseLayoutIsDecodable(layout, maxReport))
+    {
+        // Its own format, for the wheel. Ask for report protocol in case an
+        // earlier title left it in boot protocol; a mouse that refuses is
+        // already in report protocol, its power-on default.
+        if (!XID_MouseControl(OpenDevice, xidNode,
+                              USB_HOST_TO_DEVICE | USB_CLASS_COMMAND | USB_COMMAND_TO_INTERFACE,
+                              HID_SET_PROTOCOL, HID_REPORT_PROTOCOL,
+                              NULL, 0, 0))
+            return FALSE;
+        XID_MouseInfo[slot].ReportMode = TRUE;
+        info->dwFlags |= XINPUT_DEBUG_MOUSE_INFO_REPORT_MODE;
+        xidNode->bMaxInputReportSize = (UCHAR)maxReport;
+    }
+    else
+    {
+        // Boot protocol: buttons, X, Y and, on some mice, the wheel.
+        if (!XID_MouseControl(OpenDevice, xidNode,
+                              USB_HOST_TO_DEVICE | USB_CLASS_COMMAND | USB_COMMAND_TO_INTERFACE,
+                              HID_SET_PROTOCOL, HID_BOOT_PROTOCOL,
+                              NULL, 0, 0))
+            return FALSE;
+        if (USBD_SUCCESS(OpenDevice->Urb.Header.Status))
+            info->dwFlags |= XINPUT_DEBUG_MOUSE_INFO_BOOT_SET;
+        xidNode->bMaxInputReportSize = sizeof(XINPUT_MOUSE);
+    }
 
     USB_DBG_TRACE_PRINT(("Mouse open: flags 0x%02x, GET_REPORT %d bytes, X at bit %d (%d bits)\n",
                          info->dwFlags, info->bGetReportLength, info->bXBit, info->bXSize));
@@ -243,20 +281,38 @@ extern "C" DWORD __attribute__((__stdcall__)) XInputDebugGetMouseInfo(
 void __attribute__((fastcall)) XID_ProcessMouseData(PXID_OPEN_DEVICE OpenDevice)
 {
     PXINPUT_MOUSE pMouse = (PXINPUT_MOUSE)OpenDevice->Report;
+    ULONG length = OpenDevice->Urb.BulkOrInterruptTransfer.TransferBufferLength;
+    UCHAR boot[4] = {0, 0, 0, 0};
+    int i;
 
-    if (OpenDevice->ReportUnread)
+    // Boot-style bytes: as sent in boot protocol (a mouse without a wheel byte
+    // sends three), or decoded from the mouse's own format.
+    for (i = 0; i < XID_MOUSE_INFO_SLOTS; i++)
+        if (OpenDevice == XID_MouseInfo[i].OpenDevice)
+            break;
+    if (i < XID_MOUSE_INFO_SLOTS && XID_MouseInfo[i].ReportMode)
     {
-        pMouse->cMickeysX = AddSignedByteWithSaturation(pMouse->cMickeysX, (char)OpenDevice->ReportForUrb[1]);
-        pMouse->cMickeysY = AddSignedByteWithSaturation(pMouse->cMickeysY, (char)OpenDevice->ReportForUrb[2]);
-        pMouse->cWheel    = AddSignedByteWithSaturation(pMouse->cWheel, (char)OpenDevice->ReportForUrb[3]);
-        pMouse->bButtons  = OpenDevice->ReportForUrb[0];
+        if (!HidMouseDecode(&XID_MouseInfo[i].Layout, OpenDevice->ReportForUrb, length, boot))
+        {
+            // Another report ID (e.g. media keys): no motion, same buttons.
+            boot[0] = pMouse->bButtons;
+        }
     }
     else
     {
-        // The bytes the mouse sent (a boot mouse without a wheel sends three);
-        // XID_NewInterruptData has already capped the length at the report size.
-        RtlCopyMemory(OpenDevice->Report, OpenDevice->ReportForUrb,
-                      OpenDevice->Urb.BulkOrInterruptTransfer.TransferBufferLength);
+        RtlCopyMemory(boot, OpenDevice->ReportForUrb, length < sizeof(boot) ? length : sizeof(boot));
+    }
+
+    if (OpenDevice->ReportUnread)
+    {
+        pMouse->cMickeysX = AddSignedByteWithSaturation(pMouse->cMickeysX, (char)boot[1]);
+        pMouse->cMickeysY = AddSignedByteWithSaturation(pMouse->cMickeysY, (char)boot[2]);
+        pMouse->cWheel    = AddSignedByteWithSaturation(pMouse->cWheel, (char)boot[3]);
+        pMouse->bButtons  = boot[0];
+    }
+    else
+    {
+        RtlCopyMemory(OpenDevice->Report, boot, sizeof(boot));
     }
 
     XAutoPowerDownResetTimer();
