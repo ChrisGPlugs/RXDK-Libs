@@ -175,6 +175,11 @@ EXTERNUSB VOID XID_Init(IUsbInit *UsbInit)
     //  in input.h
     //
     C_ASSERT(sizeof(XINPUT_FEEDBACK_HEADER_INTERNAL) == XINPUT_FEEDBACK_HEADER_INTERNAL_SIZE);
+    //
+    //  BIOS in-game-reset hooks read XID_OPEN_DEVICE.TypeInformation at 0xA3
+    //  (see XInputGetState in xidinp.cpp); new device types must not move it.
+    //
+    C_ASSERT(FIELD_OFFSET(XID_OPEN_DEVICE, TypeInformation) == 0xA3);
 
     //Sentry to protect against double init.  This happens because we support XID and HID
     //class as the interface class.  This support is here to stay.
@@ -1386,6 +1391,42 @@ XID_ProcessIRRemoteData(
         OpenDevice->Urb.ControlTransfer.TransferBufferLength-XID_REPORT_HEADER
         );
     XAutoPowerDownResetTimer();
+}
+
+void
+__attribute__((fastcall))
+XID_ProcessSteelBattalionData(
+    PXID_OPEN_DEVICE OpenDevice
+    )
+/*++
+ Routine Description:
+   Steel Battalion controller: copies the report data (the 26-byte report
+   minus its header) to the buffer XInputGetState reads. A pressed button
+   resets the auto power-down timer; the toggle switches (which stay put) and
+   the analog controls (which jitter) do not.
+--*/
+{
+    ULONG length = OpenDevice->Urb.CommonTransfer.TransferBufferLength;
+    if(length > XID_REPORT_HEADER)
+    {
+        length -= XID_REPORT_HEADER;
+        if(length > sizeof(XINPUT_STEEL_BATTALION))
+        {
+            length = sizeof(XINPUT_STEEL_BATTALION);
+        }
+        RtlCopyMemory(
+            (PVOID)OpenDevice->Report,
+            (PVOID)(OpenDevice->ReportForUrb+XID_REPORT_HEADER),
+            length
+            );
+
+        XINPUT_STEEL_BATTALION *pSB = (XINPUT_STEEL_BATTALION *)OpenDevice->Report;
+        // Buttons 0..33; bits 34..38 are the toggle switches.
+        if(pSB->wButtons[0] || pSB->wButtons[1] || (pSB->wButtons[2] & 0x0003))
+        {
+            XAutoPowerDownResetTimer();
+        }
+    }
 }
 
 void

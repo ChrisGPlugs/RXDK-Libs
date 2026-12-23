@@ -77,6 +77,7 @@ typedef struct _XINPUT_KEYBOARD_LEDS
 #define  XID_DEVTYPE_KEYBOARD              2
 // (XID_DEVTYPE_IRREMOTE 3 is defined in typeinfo.cpp)
 #define  XID_DEVTYPE_MOUSE                 4
+#define  XID_DEVTYPE_STEEL_BATTALION       0x80
 
 //  Right now we have a device that plugs directly into the box,
 //  So it is only physically possible to have ine device per port.
@@ -335,6 +336,12 @@ XID_ProcessNewKeyboardData(
 void
 __attribute__((fastcall))
 XID_ProcessMouseData(
+    PXID_OPEN_DEVICE OpenDevice
+    );
+
+void
+__attribute__((fastcall))
+XID_ProcessSteelBattalionData(
     PXID_OPEN_DEVICE OpenDevice
     );
 

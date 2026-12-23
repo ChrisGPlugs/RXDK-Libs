@@ -292,6 +292,12 @@ extern XPP_DEVICE_TYPE XDEVICE_TYPE_DEBUG_MOUSE_TABLE;
 extern XPP_DEVICE_TYPE XDEVICE_TYPE_IR_REMOTE_TABLE;
 #define XDEVICE_TYPE_IR_REMOTE (&XDEVICE_TYPE_IR_REMOTE_TABLE)
 
+// Steel Battalion controller (XID type 0x80). Read with XInputGetState
+// (XINPUT_STATE.SteelBattalion); set its button lights with XInputSetState
+// (XINPUT_FEEDBACK.SteelBattalionLights).
+extern XPP_DEVICE_TYPE XDEVICE_TYPE_STEEL_BATTALION_TABLE;
+#define XDEVICE_TYPE_STEEL_BATTALION (&XDEVICE_TYPE_STEEL_BATTALION_TABLE)
+
 
 #define XDEVICE_PORT0 0
 #define XDEVICE_PORT1 1
@@ -426,12 +432,131 @@ typedef struct _XINPUT_DEBUG_MOUSE_INFO {
 #define XINPUT_DEBUG_MOUSE_INFO_REPORT_MODE    0x40 // read in its own format (it has a wheel)
 
 XBOXAPI DWORD __attribute__((__stdcall__)) XInputDebugGetMouseInfo(IN HANDLE hDevice, OUT PXINPUT_DEBUG_MOUSE_INFO pInfo);
+//------------------------------------------------------------------------
+//  Steel Battalion controller
+//------------------------------------------------------------------------
+// Input report data (the 26-byte XID report minus its 2-byte header).
+typedef struct _XINPUT_STEEL_BATTALION {
+    WORD wButtons[3];    // 39 buttons; test with XINPUT_SB_BUTTON_DOWN
+    WORD wAimingX;       // aiming lever: 0 left .. 0xFFFF right
+    WORD wAimingY;       //               0 top  .. 0xFFFF bottom
+    SHORT sRotationLever; // rotation lever: -0x7FFF left .. 0x7FFF right
+    SHORT sSightChangeX; // sight change stick (on the rotation lever)
+    SHORT sSightChangeY;
+    WORD wLeftPedal;     // pedals: 0 released .. 0xFFFF fully pressed
+    WORD wMiddlePedal;
+    WORD wRightPedal;
+    BYTE bTunerDial;     // low nibble: 0 = 9 o'clock, clockwise, 12 = 6 o'clock
+    CHAR cGearLever;     // XINPUT_SB_GEAR_*
+} __attribute__((packed)) XINPUT_STEEL_BATTALION, *PXINPUT_STEEL_BATTALION;
+
+// Button bit numbers (0..38) for XINPUT_SB_BUTTON_DOWN.
+#define XINPUT_SB_BUTTON_MAIN_WEAPON 0          // aiming lever, top
+#define XINPUT_SB_BUTTON_SUB_WEAPON 1           // aiming lever, trigger
+#define XINPUT_SB_BUTTON_LOCK_ON 2              // aiming lever, top
+#define XINPUT_SB_BUTTON_EJECT 3
+#define XINPUT_SB_BUTTON_COCKPIT_HATCH 4
+#define XINPUT_SB_BUTTON_IGNITION 5
+#define XINPUT_SB_BUTTON_START 6
+#define XINPUT_SB_BUTTON_OPEN_CLOSE 7           // multi monitor
+#define XINPUT_SB_BUTTON_MAP_ZOOM_IN_OUT 8      // multi monitor
+#define XINPUT_SB_BUTTON_MODE_SELECT 9          // multi monitor
+#define XINPUT_SB_BUTTON_SUB_MONITOR_MODE_SELECT 10
+#define XINPUT_SB_BUTTON_MAIN_MONITOR_ZOOM_IN 11
+#define XINPUT_SB_BUTTON_MAIN_MONITOR_ZOOM_OUT 12
+#define XINPUT_SB_BUTTON_FSS 13                 // forecast shooting system
+#define XINPUT_SB_BUTTON_MANIPULATOR 14
+#define XINPUT_SB_BUTTON_LINE_COLOR_CHANGE 15
+#define XINPUT_SB_BUTTON_WASHING 16
+#define XINPUT_SB_BUTTON_EXTINGUISHER 17
+#define XINPUT_SB_BUTTON_CHAFF 18
+#define XINPUT_SB_BUTTON_TANK_DETACH 19
+#define XINPUT_SB_BUTTON_OVERRIDE 20
+#define XINPUT_SB_BUTTON_NIGHT_SCOPE 21
+#define XINPUT_SB_BUTTON_F1 22
+#define XINPUT_SB_BUTTON_F2 23
+#define XINPUT_SB_BUTTON_F3 24
+#define XINPUT_SB_BUTTON_MAIN_WEAPON_CONTROL 25
+#define XINPUT_SB_BUTTON_SUB_WEAPON_CONTROL 26
+#define XINPUT_SB_BUTTON_MAGAZINE_CHANGE 27
+#define XINPUT_SB_BUTTON_COMM1 28
+#define XINPUT_SB_BUTTON_COMM2 29
+#define XINPUT_SB_BUTTON_COMM3 30
+#define XINPUT_SB_BUTTON_COMM4 31
+#define XINPUT_SB_BUTTON_COMM5 32
+#define XINPUT_SB_BUTTON_SIGHT_CHANGE 33        // press the sight change stick
+#define XINPUT_SB_TOGGLE_FILT_CONTROL_SYSTEM 34 // toggle switches: bit = position
+#define XINPUT_SB_TOGGLE_OXYGEN_SUPPLY 35
+#define XINPUT_SB_TOGGLE_FUEL_FLOW_RATE 36
+#define XINPUT_SB_TOGGLE_BUFFER_MATERIAL 37
+#define XINPUT_SB_TOGGLE_VT_LOCATION 38
+#define XINPUT_SB_BUTTON_COUNT 39
+#define XINPUT_SB_BUTTON_DOWN(pSB, n) ((((pSB)->wButtons[(n) >> 4]) >> ((n) & 15)) & 1)
+
+// cGearLever values. 0 means the lever is between two gears.
+#define XINPUT_SB_GEAR_R (-2)
+#define XINPUT_SB_GEAR_N (-1)
+#define XINPUT_SB_GEAR_BETWEEN 0
+#define XINPUT_SB_GEAR_1 1
+#define XINPUT_SB_GEAR_5 5
+
+// Output report data: the button lights, 4 bits each (0 off .. 15 brightest).
+// Set them with XINPUT_SB_SET_LIGHT, then send with XInputSetState.
+typedef struct _XINPUT_STEEL_BATTALION_LIGHTS {
+    BYTE bLights[20];
+} __attribute__((packed)) XINPUT_STEEL_BATTALION_LIGHTS, *PXINPUT_STEEL_BATTALION_LIGHTS;
+
+// Light numbers (4..41). Lights 4..33 belong to buttons 3..32 (light = button + 1).
+#define XINPUT_SB_LIGHT_EJECT 4
+#define XINPUT_SB_LIGHT_COCKPIT_HATCH 5
+#define XINPUT_SB_LIGHT_IGNITION 6
+#define XINPUT_SB_LIGHT_START 7
+#define XINPUT_SB_LIGHT_OPEN_CLOSE 8
+#define XINPUT_SB_LIGHT_MAP_ZOOM_IN_OUT 9
+#define XINPUT_SB_LIGHT_MODE_SELECT 10
+#define XINPUT_SB_LIGHT_SUB_MONITOR_MODE_SELECT 11
+#define XINPUT_SB_LIGHT_MAIN_MONITOR_ZOOM_IN 12
+#define XINPUT_SB_LIGHT_MAIN_MONITOR_ZOOM_OUT 13
+#define XINPUT_SB_LIGHT_FSS 14
+#define XINPUT_SB_LIGHT_MANIPULATOR 15
+#define XINPUT_SB_LIGHT_LINE_COLOR_CHANGE 16
+#define XINPUT_SB_LIGHT_WASHING 17
+#define XINPUT_SB_LIGHT_EXTINGUISHER 18
+#define XINPUT_SB_LIGHT_CHAFF 19
+#define XINPUT_SB_LIGHT_TANK_DETACH 20
+#define XINPUT_SB_LIGHT_OVERRIDE 21
+#define XINPUT_SB_LIGHT_NIGHT_SCOPE 22
+#define XINPUT_SB_LIGHT_F1 23
+#define XINPUT_SB_LIGHT_F2 24
+#define XINPUT_SB_LIGHT_F3 25
+#define XINPUT_SB_LIGHT_MAIN_WEAPON_CONTROL 26
+#define XINPUT_SB_LIGHT_SUB_WEAPON_CONTROL 27
+#define XINPUT_SB_LIGHT_MAGAZINE_CHANGE 28
+#define XINPUT_SB_LIGHT_COMM1 29
+#define XINPUT_SB_LIGHT_COMM2 30
+#define XINPUT_SB_LIGHT_COMM3 31
+#define XINPUT_SB_LIGHT_COMM4 32
+#define XINPUT_SB_LIGHT_COMM5 33
+#define XINPUT_SB_LIGHT_GEAR_R 35
+#define XINPUT_SB_LIGHT_GEAR_N 36
+#define XINPUT_SB_LIGHT_GEAR_1 37               // GEAR_1 + (gear - 1) for gears 1..5
+#define XINPUT_SB_LIGHT_GEAR_5 41
+#define XINPUT_SB_LIGHT_FIRST 4
+#define XINPUT_SB_LIGHT_LAST 41
+#define XINPUT_SB_LIGHT_INDEX(n) (((n) >> 1) - 2)
+#define XINPUT_SB_SET_LIGHT(pLights, n, level)                                          \
+    ((pLights)->bLights[XINPUT_SB_LIGHT_INDEX(n)] = (BYTE)(((n) & 1)                     \
+        ? (((pLights)->bLights[XINPUT_SB_LIGHT_INDEX(n)] & 0x0F) | (((level) & 0x0F) << 4)) \
+        : (((pLights)->bLights[XINPUT_SB_LIGHT_INDEX(n)] & 0xF0) | ((level) & 0x0F))))
+#define XINPUT_SB_GET_LIGHT(pLights, n) \
+    (((pLights)->bLights[XINPUT_SB_LIGHT_INDEX(n)] >> (((n) & 1) ? 4 : 0)) & 0x0F)
 
 typedef struct _XINPUT_STATE {
     DWORD dwPacketNumber;
     union {
         XINPUT_GAMEPAD Gamepad;
         XINPUT_MOUSE DebugMouse;
+        XINPUT_STEEL_BATTALION SteelBattalion;
     };
 } __attribute__((packed)) XINPUT_STATE, *PXINPUT_STATE;
 
@@ -447,6 +572,7 @@ typedef struct _XINPUT_FEEDBACK {
     XINPUT_FEEDBACK_HEADER Header;
     union {
         XINPUT_RUMBLE Rumble;
+        XINPUT_STEEL_BATTALION_LIGHTS SteelBattalionLights;
     };
 } __attribute__((packed)) XINPUT_FEEDBACK, *PXINPUT_FEEDBACK;
 
@@ -455,9 +581,11 @@ typedef struct _XINPUT_CAPABILITIES {
     WORD Reserved;
     union {
         XINPUT_GAMEPAD Gamepad;
+        XINPUT_STEEL_BATTALION SteelBattalion;
     } In;
     union {
         XINPUT_RUMBLE Rumble;
+        XINPUT_STEEL_BATTALION_LIGHTS SteelBattalionLights;
     } Out;
 } __attribute__((packed)) XINPUT_CAPABILITIES, *PXINPUT_CAPABILITIES;
 
@@ -472,6 +600,7 @@ typedef struct _XINPUT_CAPABILITIES {
 #define XINPUT_DEVSUBTYPE_GC_RADIO_FLIGHT_CONTROL 0x60
 #define XINPUT_DEVSUBTYPE_GC_FISHING_ROD 0x70
 #define XINPUT_DEVSUBTYPE_GC_DANCEPAD 0x80
+#define XINPUT_DEVSUBTYPE_SB_STANDARD 0x01 // Steel Battalion controller
 
 typedef struct _XINPUT_POLLING_PARAMETERS {
     BYTE fAutoPoll : 1;
