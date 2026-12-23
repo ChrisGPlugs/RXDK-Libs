@@ -408,8 +408,9 @@ typedef struct _XINPUT_MOUSE {
 // RXDK extension: how the debug mouse was set up when it was opened. The XDK's
 // mouse driver left a mouse in its own report format unless it answered
 // GET_REPORT with more than 4 bytes; RXDK reads a wheel mouse in its own format
-// (decoded from its report descriptor) and switches any other to boot format. LEGACY_FAILS means XDK-built titles (and RXDK titles built before
-// this change) would see this mouse connected but get no usable movement.
+// (decoded from its report descriptor) and switches any other to boot format.
+// LEGACY_FAILS means XDK-built titles (and RXDK titles built before this
+// change) would see this mouse connected but get no usable movement.
 typedef struct _XINPUT_DEBUG_MOUSE_INFO {
     DWORD dwFlags;          // XINPUT_DEBUG_MOUSE_INFO_*
     BYTE  bGetReportLength; // bytes the mouse answered GET_REPORT with, before the switch
@@ -432,6 +433,7 @@ typedef struct _XINPUT_DEBUG_MOUSE_INFO {
 #define XINPUT_DEBUG_MOUSE_INFO_REPORT_MODE    0x40 // read in its own format (it has a wheel)
 
 XBOXAPI DWORD __attribute__((__stdcall__)) XInputDebugGetMouseInfo(IN HANDLE hDevice, OUT PXINPUT_DEBUG_MOUSE_INFO pInfo);
+
 //------------------------------------------------------------------------
 //  Steel Battalion controller
 //------------------------------------------------------------------------
