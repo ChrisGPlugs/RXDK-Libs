@@ -60,6 +60,20 @@ typedef struct _XID_KEYBOARD_STATE
 
 static XID_KEYBOARD_STATE XID_KeyboardState = {0};
 
+//
+// Lock-key LEDs. The XDK tracked Caps/Num/Scroll Lock but never told the
+// keyboard, so its lights stayed off. RXDK sends the HID output report (one
+// byte: bit 0 Num, bit 1 Caps, bit 2 Scroll, the same bits as LedStates) with
+// SET_REPORT on the keyboard's control pipe. One transfer at a time: a change
+// made while one is in flight is sent when it completes.
+//
+static URB              XID_KeyboardLedUrb;
+static UCHAR            XID_KeyboardLedReport;
+static PXID_OPEN_DEVICE XID_KeyboardLedDevice;
+static BOOL             XID_KeyboardLedBusy;
+static BOOL             XID_KeyboardLedPending;
+static void XID_KeyboardSendLeds(PXID_OPEN_DEVICE OpenDevice);
+
 //--------------------------------------------------------------------
 // Keyboard Services Service Table for XID
 //--------------------------------------------------------------------
@@ -266,6 +280,8 @@ static void XID_KeyboardOpen(HANDLE hDevice)
     if (NULL == XID_KeyboardState.Keyboards[0].hDevice) {
         XID_KeyboardState.Keyboards[0].hDevice = hDevice;
         XID_KeyboardReset(0);
+        // Start with the lights matching the (cleared) lock state.
+        XID_KeyboardSendLeds((PXID_OPEN_DEVICE)hDevice);
     }
 }
 
@@ -393,7 +409,9 @@ static void XID_KeyboardUpdate(int iInstance, XINPUT_KEYBOARD *pPacket)
             break;
         }
     }
-    (void)fLedStateChange;   // LED write-back to the device is not implemented (as in the XDK).
+    if (fLedStateChange) {
+        XID_KeyboardSendLeds((PXID_OPEN_DEVICE)XID_KeyboardState.Keyboards[iInstance].hDevice);
+    }
 
     //
     //  Queue the events.
@@ -537,4 +555,59 @@ static VOID XID_KeyboardQueueHidKeystroke(UCHAR HidUsage, UCHAR Flags, PXINPUT_D
             }
         }
     }
+}
+
+//====================================================================
+//  Lock-key LEDs (called at DPC level)
+//====================================================================
+static VOID XID_KeyboardLedComplete(PURB Urb, PVOID Context)
+{
+    UNREFERENCED_PARAMETER(Urb);
+    UNREFERENCED_PARAMETER(Context);
+    XID_KeyboardLedBusy = FALSE;
+    if (XID_KeyboardLedPending) {
+        XID_KeyboardLedPending = FALSE;
+        // Only if that keyboard is still the open one.
+        if (XID_KeyboardLedDevice &&
+            XID_KeyboardLedDevice == (PXID_OPEN_DEVICE)XID_KeyboardState.Keyboards[0].hDevice) {
+            XID_KeyboardSendLeds(XID_KeyboardLedDevice);
+        }
+    }
+}
+
+static void XID_KeyboardSendLeds(PXID_OPEN_DEVICE OpenDevice)
+{
+    PXID_DEVICE_NODE xidNode;
+
+    if (NULL == OpenDevice)
+        return;
+    xidNode = OpenDevice->XidNode;
+    if (NULL == xidNode || xidNode->PendingRemove || NULL == xidNode->Device)
+        return;
+
+    if (XID_KeyboardLedBusy) {
+        XID_KeyboardLedDevice = OpenDevice;
+        XID_KeyboardLedPending = TRUE;
+        return;
+    }
+
+    XID_KeyboardLedDevice = OpenDevice;
+    XID_KeyboardLedReport = XID_KeyboardState.Keyboards[0].KeyboardLeds.LedStates;
+    XID_KeyboardLedBusy = TRUE;
+
+    USB_BUILD_CONTROL_TRANSFER(
+        &XID_KeyboardLedUrb.ControlTransfer,
+        NULL,                                   // default endpoint
+        &XID_KeyboardLedReport,
+        1,
+        USB_TRANSFER_DIRECTION_OUT,
+        (PURB_COMPLETE_PROC)XID_KeyboardLedComplete,
+        NULL,
+        FALSE,
+        USB_HOST_TO_DEVICE | USB_CLASS_COMMAND | USB_COMMAND_TO_INTERFACE,
+        XID_COMMAND_SET_REPORT,
+        0x0200,                                 // output report, ID 0
+        xidNode->InterfaceNumber,
+        1);
+    xidNode->Device->SubmitRequest(&XID_KeyboardLedUrb);
 }
