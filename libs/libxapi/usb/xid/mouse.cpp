@@ -151,6 +151,8 @@ BOOL __attribute__((fastcall)) XID_MouseOpen(PXID_OPEN_DEVICE OpenDevice)
     XID_MouseInfo[slot].ReportMode = FALSE;
     RtlZeroMemory(info, sizeof(*info));
     info->bXBit = 0xFF;
+    info->bWheelBit = 0xFF;
+    info->bMaxPacket = xidNode->MaxPacketIn;
 
     // A report must arrive in one interrupt packet and fit ReportForUrb.
     maxReport = xidNode->MaxPacketIn ? xidNode->MaxPacketIn : 8;
@@ -179,6 +181,9 @@ BOOL __attribute__((fastcall)) XID_MouseOpen(PXID_OPEN_DEVICE OpenDevice)
                           XID_MouseDescriptor, sizeof(XID_MouseDescriptor),
                           USB_TRANSFER_DIRECTION_IN))
         return FALSE;
+    info->wDescriptorStatus = (WORD)(OpenDevice->Urb.Header.Status & 0xFFFF);
+    if (USBD_SUCCESS(OpenDevice->Urb.Header.Status))
+        info->wDescriptorLength = (WORD)OpenDevice->Urb.ControlTransfer.TransferBufferLength;
     if (USBD_SUCCESS(OpenDevice->Urb.Header.Status) &&
         HidMouseParseDescriptor(XID_MouseDescriptor,
                                 OpenDevice->Urb.ControlTransfer.TransferBufferLength,
@@ -190,6 +195,9 @@ BOOL __attribute__((fastcall)) XID_MouseOpen(PXID_OPEN_DEVICE OpenDevice)
             info->dwFlags |= XINPUT_DEBUG_MOUSE_INFO_REPORT_IDS;
         info->bXBit = layout->XBit;
         info->bXSize = layout->XSize;
+        info->bWheelBit = layout->WheelBit;
+        info->bWheelSize = layout->WheelSize;
+        info->bReportBytes = layout->ReportBytes;
         if (!legacySwitches && !HidMouseLayoutIsBoot(layout))
             info->dwFlags |= XINPUT_DEBUG_MOUSE_INFO_LEGACY_FAILS;
     }
