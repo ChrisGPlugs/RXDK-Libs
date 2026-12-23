@@ -409,7 +409,12 @@ typedef struct _XINPUT_DEBUG_MOUSE_INFO {
     BYTE  bGetReportLength; // bytes the mouse answered GET_REPORT with, before the switch
     BYTE  bXBit;            // where X is in its own report format: bit offset (0xFF unknown)
     BYTE  bXSize;           //   and size in bits (0 unknown); 8 and 8 for the boot format
-    BYTE  bReserved;
+    BYTE  bWheelBit;        // where the wheel is (0xFF: no wheel found)
+    BYTE  bWheelSize;
+    BYTE  bReportBytes;     // length of its own input report (0 unknown)
+    BYTE  bMaxPacket;       // the interrupt endpoint's packet size
+    WORD  wDescriptorLength;// bytes of HID report descriptor read (0: the read failed)
+    WORD  wDescriptorStatus;// low 16 bits of that read's USBD status (0 = success)
 } XINPUT_DEBUG_MOUSE_INFO, *PXINPUT_DEBUG_MOUSE_INFO;
 
 #define XINPUT_DEBUG_MOUSE_INFO_GET_REPORT     0x01 // the mouse answered GET_REPORT
