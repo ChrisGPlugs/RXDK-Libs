@@ -12,6 +12,7 @@ the `RxdkTests/` folder in VS Code.
 |---------|----------|
 | C11 thread timeouts | `mtx_timedlock` / `cnd_timedwait` honor their deadline (`thrd_timedout`) instead of blocking forever. |
 | Relative paths | default cwd is `D:\` (title dir), and relative `fopen`/`stat` resolve there (a deployed `probe.dat`). |
+| Text mode | a mode without `"b"` translates CR LF and LF as Microsoft's CRT does, narrow and wide, with `ftell`/`fseek`/`fgetpos`/`ungetc`/`freopen` and positions when appending. C++ stream positions (`tellg`, `seekg`, writing after reading) are in `stdlib/t_fstream_text.cpp`. |
 | MSVC string format | `%S`/`%C`/`%I64d` are translated through the bounded `snprintf`/`vsnprintf` (SDL's `SDL_vsnprintf` path). |
 | C++ exceptions | throw across a frame, destructor on unwind, catch-by-type, `what()`, rethrow. Needs `"exceptions": true`. |
 

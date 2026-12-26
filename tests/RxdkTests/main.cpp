@@ -19,6 +19,7 @@
 #include <string>
 
 #include <stdarg.h>
+#include <fcntl.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -302,6 +303,236 @@ static void section_stderr_buffering(void)
     check(g_out_bytes == expect, "the whole line reaches write() intact");
 }
 
+/* ---- text mode ------------------------------------------------------------ */
+
+#define TEXT_PATH "T:\\textmode.txt"
+
+static void write_bytes(const char *bytes, size_t n)
+{
+    FILE *f = fopen(TEXT_PATH, "wb");
+    if (f) {
+        fwrite(bytes, 1, n, f);
+        fclose(f);
+    }
+}
+
+/* The whole file, read with `mode`, is exactly these bytes. */
+static bool file_is(const char *mode, const char *bytes, size_t n)
+{
+    char buf[64];
+    FILE *f = fopen(TEXT_PATH, mode);
+    if (!f)
+        return false;
+    size_t got = fread(buf, 1, sizeof buf, f);
+    fclose(f);
+    return got == n && memcmp(buf, bytes, n) == 0;
+}
+
+/* fread/fwrite of a buffer or more, which may skip the buffer altogether. */
+static void section_text_blocks(void)
+{
+    static char out[2000], in[4100];
+    FILE *f;
+
+    for (size_t i = 0; i < sizeof out; i++)
+        out[i] = (i % 10 == 9) ? '\n' : 'x';
+
+    f = fopen(TEXT_PATH, "w");
+    if (!f)
+        return;
+    check(fwrite(out, 1, sizeof out, f) == sizeof out && ftell(f) == 2200, "large text fwrite adds CRs");
+    fclose(f);
+    f = fopen(TEXT_PATH, "r");
+    if (f) {
+        check(fread(in, 1, sizeof in, f) == sizeof out && memcmp(in, out, sizeof out) == 0,
+              "large text fread drops CRs");
+        fclose(f);
+    }
+    f = fopen(TEXT_PATH, "rb");
+    if (f) {
+        check(fread(in, 1, sizeof in, f) == 2200 && in[9] == '\r' && in[10] == '\n',
+              "large binary fread is untouched");
+        fclose(f);
+    }
+
+    f = fopen(TEXT_PATH, "wb");
+    if (!f)
+        return;
+    check(fwrite(out, 1, sizeof out, f) == sizeof out && ftell(f) == 2000, "large binary fwrite");
+    fclose(f);
+
+    /* Append, having just been somewhere else: large and small blocks. */
+    f = fopen(TEXT_PATH, "ab+");
+    if (f) {
+        check(fgetc(f) == 'x', "a+ reads before a block write");
+        check(fwrite(out, 1, 1000, f) == 1000 && ftell(f) == 3000, "large append fwrite ftell");
+        fseek(f, 0, SEEK_SET);
+        check(fwrite("end", 1, 3, f) == 3 && ftell(f) == 3003, "small append fwrite ftell");
+        fseek(f, 0, SEEK_SET);
+        check(fread(in, 1, sizeof in, f) == 3003 && memcmp(in + 2000, out, 1000) == 0
+                  && memcmp(in + 3000, "end", 3) == 0,
+              "appended blocks are at the end");
+        fclose(f);
+    }
+}
+
+/* Microsoft's CRT: a mode without "b" is text. */
+static void section_text_mode(void)
+{
+    char line[64];
+    wchar_t wide[64];
+    FILE *f;
+
+    f = fopen(TEXT_PATH, "w");
+    check(f != NULL, "fopen \"w\" on T:");
+    if (!f)
+        return;
+    check(fputs("one\n", f) >= 0 && fprintf(f, "%d\n", 2) == 2, "text write");
+    check(fwrite("3\n", 1, 2, f) == 2, "text fwrite counts the caller's bytes");
+    fclose(f);
+    check(file_is("rb", "one\r\n2\r\n3\r\n", 11), "text write puts CR LF in the file");
+    check(file_is("r", "one\n2\n3\n", 8), "text fread drops the CR");
+    check(file_is("rt", "one\n2\n3\n", 8), "\"rt\" is text");
+
+    f = fopen(TEXT_PATH, "rt");
+    if (f) {
+        check(fgets(line, sizeof line, f) && strcmp(line, "one\n") == 0, "fgets ends a CR LF line at LF");
+        long pos = ftell(f);
+        check(pos == 5, "ftell gives the file offset");
+        check(fgetc(f) == '2' && fgetc(f) == '\n', "fgetc reads CR LF as LF");
+        check(fseek(f, pos, SEEK_SET) == 0 && fgets(line, sizeof line, f) && strcmp(line, "2\n") == 0,
+              "fseek to a saved ftell");
+        fclose(f);
+    }
+
+    static const char odd[] = "a\rb\r\r\nc\r";
+    write_bytes(odd, sizeof odd - 1);
+    check(file_is("r", "a\rb\r\nc\r", 7), "a CR without LF is kept");
+    write_bytes("x\r\n\x1Ayz", 6);
+    check(file_is("r", "x\n", 2), "Ctrl-Z ends a text file");
+    check(file_is("rb", "x\r\n\x1Ayz", 6), "binary mode changes nothing");
+
+    /* CR LF pairs across every buffer boundary, whatever BUFSIZ is. */
+    f = fopen(TEXT_PATH, "wb");
+    if (f) {
+        fputc('.', f);
+        for (int i = 0; i < 4096; i++)
+            fputs("\r\n", f);
+        fclose(f);
+        f = fopen(TEXT_PATH, "r");
+        int lf = 0, other = 0, c;
+        while (f && (c = fgetc(f)) != EOF)
+            (c == '\n' ? lf : other)++;
+        if (f)
+            fclose(f);
+        check(lf == 4096 && other == 1, "CR LF split between two reads");
+    }
+
+    write_bytes("ab\r\ncd\r\n", 8);
+    f = fopen(TEXT_PATH, "r");
+    if (f) {
+        check(fgetws(wide, 64, f) && wcscmp(wide, L"ab\n") == 0, "text fgetws reads bytes, CR LF as LF");
+        check(fgetwc(f) == L'c', "text fgetwc reads one byte");
+        fclose(f);
+    }
+    f = fopen(TEXT_PATH, "w");
+    if (f) {
+        check(fputws(L"hi\n", f) >= 0, "text fputws");
+        fclose(f);
+        check(file_is("rb", "hi\r\n", 4), "text fputws writes bytes with CR LF");
+    }
+    f = fopen(TEXT_PATH, "wb");
+    if (f) {
+        fputws(L"h\n", f);
+        fclose(f);
+        check(file_is("rb", "h\0\n\0", 4), "binary fputws writes UTF-16");
+    }
+
+    write_bytes("1\r\n", 3);
+    f = fopen(TEXT_PATH, "a");
+    if (f) {
+        fputs("2\n", f);
+        fclose(f);
+        check(file_is("rb", "1\r\n2\r\n", 6), "text append");
+    }
+
+    /* The other ways of asking for, and moving to, a position. */
+    write_bytes("ab\r\ncd\r\nef\r\n", 12);
+    f = fopen(TEXT_PATH, "r");
+    if (f) {
+        fpos_t mark;
+        fgets(line, sizeof line, f);
+        check(ftello(f) == 4, "text ftello");
+        check(fgetpos(f, &mark) == 0, "text fgetpos");
+        fgets(line, sizeof line, f);
+        check(fsetpos(f, &mark) == 0 && fgets(line, sizeof line, f) && strcmp(line, "cd\n") == 0,
+              "text fsetpos");
+        check(fseek(f, -4, SEEK_CUR) == 0 && ftell(f) == 4, "text fseek SEEK_CUR counts bytes");
+        check(fseeko(f, -4, SEEK_END) == 0 && fgets(line, sizeof line, f) && strcmp(line, "ef\n") == 0,
+              "text fseeko SEEK_END");
+        rewind(f);
+        check(ftell(f) == 0 && fgetc(f) == 'a', "text rewind");
+        fgetc(f);
+        int c = fgetc(f); /* the line end */
+        check(c == '\n' && ungetc(c, f) == '\n' && fgetc(f) == '\n' && ftell(f) == 4,
+              "text ungetc of a line end");
+        fseek(f, 0, SEEK_SET);
+        check(fread(line, 1, 4, f) == 4 && ftell(f) == 5, "text ftell after fread");
+        fclose(f);
+    }
+
+    /* Appending: the position after a write is where the data went. */
+    write_bytes("12345678", 8);
+    f = fopen(TEXT_PATH, "a");
+    if (f) {
+        fputs("9\n", f);
+        check(ftell(f) == 11, "text append ftell");
+        fseek(f, 0, SEEK_SET);
+        fputs("A", f);
+        check(ftell(f) == 12, "text append ftell after seeking away");
+        fclose(f);
+    }
+    write_bytes("12345678", 8);
+    f = fopen(TEXT_PATH, "ab+");
+    if (f) {
+        int got = fgetc(f);
+        int put = fputc('9', f);
+        long at = ftell(f);
+        DbgPrint("  a+: read %d, wrote %d, then at %ld\n", got, put, at);
+        check(got == '1', "a+ reads from the start");
+        check(put == '9' && at == 9, "append ftell after a read");
+        fclose(f);
+        check(file_is("rb", "123456789", 9), "append writes at the end after a read");
+    }
+
+    /* The same underneath, in POSIX: only the writes go to the end. */
+    write_bytes("12345678", 8);
+    int fd = open(TEXT_PATH, O_RDWR | O_APPEND);
+    if (fd >= 0) {
+        char c = 0;
+        check(lseek(fd, 0, SEEK_CUR) == 0, "open O_APPEND starts at offset 0");
+        check(read(fd, &c, 1) == 1 && c == '1', "open O_APPEND reads from the start");
+        check(write(fd, "9", 1) == 1 && lseek(fd, 0, SEEK_CUR) == 9, "open O_APPEND writes at the end");
+        close(fd);
+        check(file_is("rb", "123456789", 9), "open O_APPEND keeps what was there");
+    }
+
+    write_bytes("1\r\n", 3);
+    /* freopen takes its translation from the new mode. */
+    f = fopen(TEXT_PATH, "rb");
+    if (f) {
+        f = freopen(TEXT_PATH, "r", f);
+        check(f && fgets(line, sizeof line, f) && strcmp(line, "1\n") == 0, "freopen to text");
+        f = f ? freopen(TEXT_PATH, "rb", f) : NULL;
+        check(f && fgets(line, sizeof line, f) && strcmp(line, "1\r\n") == 0, "freopen to binary");
+        if (f)
+            fclose(f);
+    }
+
+    section_text_blocks();
+    remove(TEXT_PATH);
+}
+
 int main()
 {
     DbgPrint("========== RXDK-Libs test suite ==========\n");
@@ -310,6 +541,8 @@ int main()
     section_thread_timeouts();
     DbgPrint("-- relative paths --\n");
     section_relative_paths();
+    DbgPrint("-- text mode --\n");
+    section_text_mode();
     DbgPrint("-- MSVC string format --\n");
     section_string_format();
     DbgPrint("-- stderr line buffering --\n");

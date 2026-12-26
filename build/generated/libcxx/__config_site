@@ -14,6 +14,9 @@
 #define _LIBCPP_HAS_FILESYSTEM 1
 #define _LIBCPP_HAS_RANDOM_DEVICE 1
 
+/* libc has Microsoft-style text mode: see libs/libc/xbox/stdio_text.c. */
+#define _LIBCPP_RXDK_TEXT_FILES 1
+
 #define _LIBCPP_PSTL_BACKEND_SERIAL
 
 #define _LIBCPP_HARDENING_MODE _LIBCPP_HARDENING_MODE_NONE

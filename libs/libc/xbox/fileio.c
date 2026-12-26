@@ -336,11 +336,8 @@ int open(const char *path, int flags, ...)
         return -1;
     }
     o->handle = h;
-    if (flags & O_APPEND) {
-        long long sz = file_size(h);
-        o->append = 1;
-        o->offset = (sz > 0) ? sz : 0;
-    }
+    if (flags & O_APPEND)
+        o->append = 1; /* write() goes to the end; reading starts at 0 */
 
     fd = alloc_slot(o);
     if (fd < 0) {
