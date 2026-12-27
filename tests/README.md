@@ -14,6 +14,7 @@ the `RxdkTests/` folder in VS Code.
 | Relative paths | default cwd is `D:\` (title dir), and relative `fopen`/`stat` resolve there (a deployed `probe.dat`). |
 | Text mode | a mode without `"b"` translates CR LF and LF as Microsoft's CRT does, narrow and wide, with `ftell`/`fseek`/`fgetpos`/`ungetc`/`freopen` and positions when appending. C++ stream positions (`tellg`, `seekg`, writing after reading) are in `stdlib/t_fstream_text.cpp`. |
 | MSVC string format | `%S`/`%C`/`%I64d` are translated through the bounded `snprintf`/`vsnprintf` (SDL's `SDL_vsnprintf` path). |
+| XOnline logon | `XOnlineLogon`, its task, `XOnlineLogonTaskGetResults`, `XOnlineGetLogonUsers` and `XOnlineGetServiceInfo` report the codes of `xonline.h`: no network connection with the cable out, cannot access the service without Xbox Live. `scripts\check-xonline-constants.ps1` checks the constants on the host. |
 | C++ exceptions | throw across a frame, destructor on unwind, catch-by-type, `what()`, rethrow. Needs `"exceptions": true`. |
 
 ## Running it

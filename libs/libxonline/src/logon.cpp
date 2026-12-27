@@ -2833,6 +2833,12 @@ HRESULT CXo::LogonTaskContinue(XONLINETASK_HANDLE hTask)
     } while (fMoreWorkToDo);    
         
 Cleanup:
+    if (XONLINE_IS_INTERNAL_LOGON_ERROR(pLogonTask->hr))
+    {
+        TraceSz1( AuthWarn, "LogonTaskContinue: logon failed: hr:0x%X", pLogonTask->hr );
+        pLogonTask->hr = XONLINE_E_LOGON_CANNOT_ACCESS_SERVICE;
+    }
+
     if (pLogonTask->hr != XONLINETASK_S_RUNNING)
     {
         pLogonTask->dwState = LOGON_TASK_COMPLETE;

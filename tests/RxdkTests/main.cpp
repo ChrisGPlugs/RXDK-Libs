@@ -14,6 +14,10 @@
  * live here in the same C++ translation unit.
  */
 
+#include <xtl.h>
+#include <winsockx.h>
+#include <xonline.h>
+
 #include <exception>
 #include <stdexcept>
 #include <string>
@@ -28,8 +32,6 @@
 #include <unistd.h>
 #include <wchar.h>
 #include <xbox/libc_hooks.h>
-
-extern "C" void DbgPrint(const char *format, ...);
 
 static int g_pass = 0;
 static int g_fail = 0;
@@ -533,6 +535,72 @@ static void section_text_mode(void)
     remove(TEXT_PATH);
 }
 
+/* XOnline logon, as a title sees it. The results must be codes from xonline.h
+   with their documented meaning: the library was once built with its own values,
+   so "no network" read as "cannot access the service". Passes with the cable out
+   (no network connection), without Xbox Live (cannot access the service) and
+   signed on. */
+static HRESULT pump_logon(XONLINETASK_HANDLE task, HANDLE event)
+{
+    DWORD start = GetTickCount();
+    HRESULT hr = XONLINETASK_S_RUNNING;
+    while (hr == XONLINETASK_S_RUNNING && GetTickCount() - start < 90000) {
+        WaitForSingleObject(event, 100);
+        hr = XOnlineTaskContinue(task);
+    }
+    return hr;
+}
+
+static void section_xonline_logon(void)
+{
+    if (XNetStartup(NULL) != 0) {
+        check(false, "XNetStartup");
+        return;
+    }
+    check(SUCCEEDED(XOnlineStartup(NULL)), "XOnlineStartup");
+    HANDLE event = CreateEventA(NULL, FALSE, FALSE, NULL);
+    check(event != NULL, "logon event");
+
+    /* Twice: a failed or closed logon must leave the next one able to start. */
+    for (int pass = 0; event && pass < 2; ++pass) {
+        XONLINE_USER users[XONLINE_MAX_LOGON_USERS] = {};
+        DWORD service = XONLINE_MATCHMAKING_SERVICE;
+        XONLINETASK_HANDLE task = NULL;
+        bool link = (XNetGetEthernetLinkStatus() & XNET_ETHERNET_LINK_ACTIVE) != 0;
+        HRESULT hr = XOnlineLogon(users, &service, 1, event, &task);
+        DbgPrint("  link=%d XOnlineLogon=0x%08X\n", (int)link, (unsigned)hr);
+        if (!link) {
+            check(hr == XONLINE_E_LOGON_NO_NETWORK_CONNECTION && !task,
+                  "logon with no link: no network connection");
+            continue;
+        }
+        check(SUCCEEDED(hr) && task, "logon starts");
+        if (FAILED(hr) || !task)
+            continue;
+
+        hr = pump_logon(task, event);
+        DbgPrint("  logon task=0x%08X\n", (unsigned)hr);
+        check(hr == XONLINE_S_LOGON_CONNECTION_ESTABLISHED
+                  || hr == XONLINE_E_LOGON_CANNOT_ACCESS_SERVICE
+                  || hr == XONLINE_E_LOGON_UPDATE_REQUIRED
+                  || hr == XONLINE_E_LOGON_SERVERS_TOO_BUSY,
+              "logon task ends with a result xonline.h documents");
+        check(XOnlineLogonTaskGetResults(task) == hr, "XOnlineLogonTaskGetResults agrees");
+        bool on = hr == XONLINE_S_LOGON_CONNECTION_ESTABLISHED;
+        check((XOnlineGetLogonUsers() != NULL) == on, "XOnlineGetLogonUsers only when signed on");
+        XONLINE_SERVICE_INFO info;
+        HRESULT billing = XOnlineGetServiceInfo(XONLINE_BILLING_OFFERING_SERVICE, &info);
+        check(!on || billing == XONLINE_E_LOGON_SERVICE_NOT_REQUESTED,
+              "a service not asked for: not requested");
+        check(SUCCEEDED(XOnlineTaskClose(task)), "close the logon task");
+    }
+
+    if (event)
+        CloseHandle(event);
+    XOnlineCleanup();
+    XNetCleanup();
+}
+
 int main()
 {
     DbgPrint("========== RXDK-Libs test suite ==========\n");
@@ -547,6 +615,8 @@ int main()
     section_string_format();
     DbgPrint("-- stderr line buffering --\n");
     section_stderr_buffering();
+    DbgPrint("-- XOnline logon --\n");
+    section_xonline_logon();
 
     /* Diagnostic: can the unwinder even walk the stack? (discovery + FDE scan) */
     DbgPrint("-- unwind diagnostic --\n");

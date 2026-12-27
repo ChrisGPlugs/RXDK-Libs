@@ -163,3 +163,6 @@ Invoke-DistBuild
 # Every libc function a stdcall-default library calls must be declared __cdecl (see the script).
 & (Join-Path $PSScriptRoot 'scripts\check-cdecl-libc.ps1')
 if ($LASTEXITCODE) { throw 'check-cdecl-libc failed' }
+# libxonline must be built with the constants xonline.h gives titles (see the script).
+& (Join-Path $PSScriptRoot 'scripts\check-xonline-constants.ps1')
+if ($LASTEXITCODE) { throw 'check-xonline-constants failed' }

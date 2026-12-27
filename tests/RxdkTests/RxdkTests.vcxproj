@@ -30,7 +30,7 @@
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Xbox'">
     <RxdkBuildFlavor>Debug</RxdkBuildFlavor>
-    <RxdkLibraries>libxbdm;libxapi;libkernel;libc;libcpp</RxdkLibraries>
+    <RxdkLibraries>libxbdm;libxapi;libxonline;libxneto;libkernel;libc;libcpp</RxdkLibraries>
     <RxdkStackSize>65536</RxdkStackSize>
     <RxdkImageDebug>true</RxdkImageDebug>
     <RxdkDontMountUtilityDrive>true</RxdkDontMountUtilityDrive>
@@ -43,7 +43,7 @@
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Xbox'">
     <RxdkBuildFlavor>Release</RxdkBuildFlavor>
     <RxdkReleaseOptimize>ReleaseFast</RxdkReleaseOptimize>
-    <RxdkLibraries>libxapi;libkernel;libc;libcpp</RxdkLibraries>
+    <RxdkLibraries>libxapi;libxonline;libxneto;libkernel;libc;libcpp</RxdkLibraries>
     <RxdkStackSize>65536</RxdkStackSize>
     <RxdkImageDebug>true</RxdkImageDebug>
     <RxdkDontMountUtilityDrive>true</RxdkDontMountUtilityDrive>
