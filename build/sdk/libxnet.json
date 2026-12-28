@@ -63,6 +63,7 @@
         "-std=c++17",
         "-fno-exceptions",
         "-fcheck-new",
+        "-fno-delete-null-pointer-checks",
         "-fno-rtti",
         "-nostdinc++",
         "-DXNET_BUILD_LIBX=1",

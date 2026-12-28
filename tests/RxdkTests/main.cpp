@@ -602,6 +602,72 @@ static void section_xonline_logon(void)
     XNetCleanup();
 }
 
+/* ---- networking calls with the network shut down -------------------------- */
+
+static bool refused(int result)
+{
+    return result == SOCKET_ERROR && WSAGetLastError() == WSANOTINITIALISED;
+}
+
+/* A call made before startup or after cleanup must report it, as the console's
+   library does. The test for that is on `this` inside the library, which the
+   compiler once removed, so the call followed a null pointer and crashed. */
+static void section_network_shut_down(void)
+{
+    char data[4] = {};
+    sockaddr_in to = {};
+    to.sin_family = AF_INET;
+    int length = sizeof to;
+    u_long nonblocking = 1;
+    int on = 1;
+    fd_set set;
+    FD_ZERO(&set);
+    timeval none = {0, 0};
+
+    SetLastError(0);
+    check(socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP) == INVALID_SOCKET
+              && WSAGetLastError() == WSANOTINITIALISED,
+          "socket");
+    SOCKET s = 1;
+    check(refused(bind(s, (sockaddr *)&to, sizeof to)), "bind");
+    check(refused(connect(s, (sockaddr *)&to, sizeof to)), "connect");
+    check(refused(listen(s, 1)), "listen");
+    check(refused(send(s, data, sizeof data, 0)), "send");
+    check(refused(sendto(s, data, sizeof data, 0, (sockaddr *)&to, sizeof to)), "sendto");
+    check(refused(recv(s, data, sizeof data, 0)), "recv");
+    check(refused(recvfrom(s, data, sizeof data, 0, (sockaddr *)&to, &length)), "recvfrom");
+    check(refused(setsockopt(s, SOL_SOCKET, SO_BROADCAST, (char *)&on, sizeof on)), "setsockopt");
+    check(refused(ioctlsocket(s, FIONBIO, &nonblocking)), "ioctlsocket");
+    check(refused(select(0, &set, NULL, NULL, &none)), "select");
+    check(refused(shutdown(s, SD_BOTH)), "shutdown");
+    check(refused(closesocket(s)), "closesocket");
+
+    XNADDR address;
+    BYTE random[4];
+    check(XNetRandom(random, sizeof random) == WSANOTINITIALISED, "XNetRandom");
+    check(XNetGetTitleXnAddr(&address) == XNET_GET_XNADDR_NONE, "XNetGetTitleXnAddr");
+
+    XONLINE_SERVICE_INFO info;
+    DWORD service = XONLINE_MATCHMAKING_SERVICE;
+    XONLINE_USER users[XONLINE_MAX_LOGON_USERS] = {};
+    XONLINETASK_HANDLE task = NULL;
+    check(XOnlineGetLogonUsers() == NULL, "XOnlineGetLogonUsers");
+    check(XOnlineGetServiceInfo(XONLINE_BILLING_OFFERING_SERVICE, &info)
+              == XONLINE_E_NOT_INITIALIZED,
+          "XOnlineGetServiceInfo");
+    check(XOnlineLogon(users, &service, 1, NULL, &task) == XONLINE_E_NOT_INITIALIZED && !task,
+          "XOnlineLogon");
+    check(XOnlineCleanup() == XONLINE_E_NOT_INITIALIZED, "XOnlineCleanup again");
+
+    /* Refusing must leave the next start working. */
+    WSADATA wsa;
+    check(XNetStartup(NULL) == 0 && WSAStartup(MAKEWORD(2, 2), &wsa) == 0, "networking starts");
+    s = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+    check(s != INVALID_SOCKET && closesocket(s) == 0, "a socket after starting");
+    WSACleanup();
+    XNetCleanup();
+}
+
 /* ---- memory unit metadata ------------------------------------------------- */
 
 /* Not in the public headers (libxapi/support/inc/xboxp.h). */
@@ -669,6 +735,8 @@ int main()
     section_stderr_buffering();
     DbgPrint("-- XOnline logon --\n");
     section_xonline_logon();
+    DbgPrint("-- network shut down --\n");
+    section_network_shut_down();
     DbgPrint("-- memory unit --\n");
     section_memory_unit();
 
