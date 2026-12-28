@@ -223,7 +223,8 @@ extern char __eh_frame_start;
 extern char __eh_frame_end;
 }
 
-static void section_unwind_diag()
+/* Kept out of main: inlined there (release), main's is the only frame to walk. */
+__attribute__((noinline)) static void section_unwind_diag()
 {
     long len = (long)(&__eh_frame_end - &__eh_frame_start);
     DbgPrint("  eh_frame: start=%p end=%p len=%ld\n",
