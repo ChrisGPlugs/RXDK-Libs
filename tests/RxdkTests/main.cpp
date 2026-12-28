@@ -601,6 +601,57 @@ static void section_xonline_logon(void)
     XNetCleanup();
 }
 
+/* ---- memory unit metadata ------------------------------------------------- */
+
+/* Not in the public headers (libxapi/support/inc/xboxp.h). */
+extern "C" DWORD WINAPI XReadMUMetaData(DWORD port, DWORD slot, LPVOID buffer, DWORD offset,
+                                        DWORD bytes);
+
+/* Reading a unit's metadata must not write to it. The read was once sent as a
+   write (the desktop value of IRP_MJ_READ), which put leftover memory over the
+   volume header. A library with that fault destroys the unit: use a spare. */
+static void section_memory_unit(void)
+{
+    const DWORD signature = 0x58544146; /* "FATX" */
+    const DWORD name_offset = 16;
+
+    XInitDevices(0, NULL);
+    sleep_ms(2000); /* units are found some time after start-up */
+    DWORD units = XGetDevices(XDEVICE_TYPE_MEMORY_UNIT);
+    DWORD port = 0, slot = 0;
+    while (port < 4 && !(units & (1u << port)) && !(units & (1u << (port + 16))))
+        port++;
+    if (port == 4) {
+        DbgPrint("  SKIP  no memory unit fitted\n");
+        return;
+    }
+    slot = (units & (1u << port)) ? 0 : 1;
+
+    DWORD got = 0;
+    check(XReadMUMetaData(port, slot, &got, 0, sizeof got) == ERROR_SUCCESS && got == signature,
+          "XReadMUMetaData reads an unmounted unit's header");
+    got = 0;
+    check(XReadMUMetaData(port, slot, &got, 0, sizeof got) == ERROR_SUCCESS && got == signature,
+          "the header is still there after reading it");
+
+    CHAR drive = 0;
+    check(XMountMU(port, slot, &drive) == ERROR_SUCCESS, "the unit mounts after the reads");
+    if (!drive)
+        return;
+
+    WCHAR name[32] = {}, raw[32] = {};
+    check(XMUNameFromDriveLetter(drive, name, 32) == ERROR_SUCCESS, "XMUNameFromDriveLetter");
+    check(XReadMUMetaData(port, slot, raw, name_offset, sizeof raw) == ERROR_SUCCESS
+              && wcsncmp(raw, name, 31) == 0,
+          "XReadMUMetaData of a mounted unit gives the same name");
+    check(XUnmountMU(port, slot) == ERROR_SUCCESS, "XUnmountMU");
+
+    drive = 0;
+    check(XMountMU(port, slot, &drive) == ERROR_SUCCESS, "the unit mounts again");
+    if (drive)
+        XUnmountMU(port, slot);
+}
+
 int main()
 {
     DbgPrint("========== RXDK-Libs test suite ==========\n");
@@ -617,6 +668,8 @@ int main()
     section_stderr_buffering();
     DbgPrint("-- XOnline logon --\n");
     section_xonline_logon();
+    DbgPrint("-- memory unit --\n");
+    section_memory_unit();
 
     /* Diagnostic: can the unwinder even walk the stack? (discovery + FDE scan) */
     DbgPrint("-- unwind diagnostic --\n");

@@ -80,8 +80,10 @@ typedef LONG_PTR *PLONG_PTR;
 #define FSCTL_DISMOUNT_VOLUME            CTL_CODE(FILE_DEVICE_FILE_SYSTEM, 8, METHOD_BUFFERED, FILE_ANY_ACCESS)
 #endif
 
+// The Xbox kernel's value (ntos/io.h). Desktop Windows uses 3, which the Xbox
+// kernel takes as a write.
 #ifndef IRP_MJ_READ
-#define IRP_MJ_READ                      0x03
+#define IRP_MJ_READ                      0x02
 #endif
 
 #ifndef FILE_SYNCHRONOUS_IO_ALERT
