@@ -284,6 +284,21 @@ static void section_wide_printf_bounds()
     }
 }
 
+/* As above for the narrow pair. */
+static void section_narrow_printf_bounds()
+{
+    DbgPrint("-- _snprintf bounds --\n");
+    char text[8];
+    memset(text, 'x', sizeof(text));
+    check(_snprintf(text, 6, "%s", "four") == 4 && strcmp(text, "four") == 0, "it fits");
+    memset(text, 'x', sizeof(text));
+    check(_snprintf(text, 4, "%s", "four") == 4 && memcmp(text, "fourx", 5) == 0,
+          "exactly full: the length, unterminated");
+    memset(text, 'x', sizeof(text));
+    check(_snprintf(text, 3, "%s", "four") == -1 && memcmp(text, "foux", 4) == 0,
+          "too long: -1, the buffer filled");
+}
+
 /* Titles check this form of new for null, so failing must not throw or abort. */
 static void section_nothrow_new()
 {
@@ -294,6 +309,37 @@ static void section_nothrow_new()
     block = new (std::nothrow) char[16];
     check(block != NULL, "a small block");
     delete[] block;
+}
+
+/* CancelIo once referred to a kernel name that does not exist, so a title that
+   called it did not link. */
+static void section_cancel_io()
+{
+    DbgPrint("-- CancelIo --\n");
+    HANDLE file = CreateFileA("T:\\cancelio.tmp", GENERIC_WRITE, 0, NULL, CREATE_ALWAYS,
+                              FILE_ATTRIBUTE_NORMAL, NULL);
+    check(file != INVALID_HANDLE_VALUE, "create the file");
+    if (file == INVALID_HANDLE_VALUE)
+        return;
+    check(CancelIo(file) != FALSE, "CancelIo with nothing pending");
+    DWORD written = 0;
+    check(WriteFile(file, "after", 5, &written, NULL) != FALSE && written == 5,
+          "the file still works");
+    CloseHandle(file);
+    DeleteFileA("T:\\cancelio.tmp");
+}
+
+/* A title once got the codes for systems without Windows, so what a library
+   returned did not compare equal to the name of it. */
+static void section_hresult_codes()
+{
+    DbgPrint("-- HRESULT codes --\n");
+    check((unsigned)E_NOTIMPL == 0x80004001u, "E_NOTIMPL");
+    check((unsigned)E_NOINTERFACE == 0x80004002u, "E_NOINTERFACE");
+    check((unsigned)E_POINTER == 0x80004003u, "E_POINTER");
+    check((unsigned)E_FAIL == 0x80004005u, "E_FAIL");
+    check((unsigned)E_OUTOFMEMORY == 0x8007000Eu, "E_OUTOFMEMORY");
+    check((unsigned)E_INVALIDARG == 0x80070057u, "E_INVALIDARG");
 }
 
 static void section_string_format()
@@ -794,7 +840,10 @@ int main()
     DbgPrint("-- MSVC string format --\n");
     section_string_format();
     section_wide_printf_bounds();
+    section_narrow_printf_bounds();
     section_nothrow_new();
+    section_cancel_io();
+    section_hresult_codes();
     DbgPrint("-- stderr line buffering --\n");
     section_stderr_buffering();
     DbgPrint("-- XOnline logon --\n");

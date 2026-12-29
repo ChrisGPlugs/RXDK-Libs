@@ -14105,7 +14105,9 @@
 //
 #define E_UNEXPECTED _HRESULT_TYPEDEF_(0x8000FFFFL)
 
-#if defined(_WIN32) && !defined(_MAC)
+/* Titles' C++ is compiled with _WIN32 undefined, for libc++'s sake, and the
+ * console uses Windows' codes. */
+#if (defined(_WIN32) || defined(_XBOX)) && !defined(_MAC)
 //
 // MessageId: E_NOTIMPL
 //

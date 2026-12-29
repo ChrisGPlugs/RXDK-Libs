@@ -18,6 +18,12 @@
 #pragma hdrstop
 #include <idexchan.h>
 
+/* The kernel exports only the fastcall form. */
+VOID __fastcall IofCompleteRequest(PIRP Irp, CCHAR PriorityBoost);
+#ifndef IoCompleteRequest
+#define IoCompleteRequest(Irp, Boost) IofCompleteRequest((Irp), (Boost))
+#endif
+
 VOID
 __stdcall
 XapiDpcForCancelIo(

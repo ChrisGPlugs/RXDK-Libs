@@ -15,6 +15,9 @@ the `RxdkTests/` folder in VS Code.
 | Text mode | a mode without `"b"` translates CR LF and LF as Microsoft's CRT does, narrow and wide, with `ftell`/`fseek`/`fgetpos`/`ungetc`/`freopen` and positions when appending. C++ stream positions (`tellg`, `seekg`, writing after reading) are in `stdlib/t_fstream_text.cpp`. |
 | MSVC string format | `%S`/`%C`/`%I64d` are translated through the bounded `snprintf`/`vsnprintf` (SDL's `SDL_vsnprintf` path). |
 | Wide printf bounds | `_snwprintf`/`_vsnwprintf` with text that fits, exactly fills and overflows the buffer. |
+| `HRESULT` codes | A title's `E_INVALIDARG` and the rest are Windows' values, which the libraries return. |
+| `CancelIo` | Links, succeeds with nothing pending, and leaves the file usable. |
+| `_snprintf` | Text that exactly fills the buffer returns its length, unterminated; longer text returns -1. |
 | `new (std::nothrow)` | Returns null, rather than throwing or aborting, when there is not the memory. |
 | XOnline logon | `XOnlineLogon`, its task, `XOnlineLogonTaskGetResults`, `XOnlineGetLogonUsers` and `XOnlineGetServiceInfo` report the codes of `xonline.h`: no network connection with the cable out, cannot access the service without Xbox Live. `_XOnlineDeleteCacheFile` refuses a type there is none of, finds nothing the second time, and needs `XOnlineStartup`. `scripts\check-xonline-constants.ps1` checks the constants on the host. |
 | Network shut down | Socket, XNet and XOnline calls made after cleanup or before startup are refused (`WSANOTINITIALISED`, `XONLINE_E_NOT_INITIALIZED`) instead of crashing, and networking still starts afterwards. Only an optimised build can fail this, so run it in Release too. |

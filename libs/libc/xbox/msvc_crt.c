@@ -77,7 +77,9 @@ int __cdecl _snwprintf(wchar_t *buf, size_t n, const wchar_t *fmt, ...)
  *                                 and returns the length it would have needed.
  *   MSVC _vsnprintf(buf, count, ..) writes at most count characters, terminates
  *                                 only when the result fits in fewer than count,
- *                                 and returns -1 when it had to truncate.
+ *                                 and returns -1 when it had to truncate. Text of
+ *                                 exactly count characters is not truncated: it
+ *                                 returns count.
  *
  * Xbox-era code is written to the MSVC rule, so the common idiom
  *
@@ -170,7 +172,7 @@ int __cdecl _vsnprintf(char *buf, size_t n, const char *fmt, va_list ap)
     }
 
     __rxdk_ms_format_free(heap);
-    return -1;
+    return (size_t)needed == n ? needed : -1;
 }
 
 int __cdecl _snprintf(char *buf, size_t n, const char *fmt, ...)
