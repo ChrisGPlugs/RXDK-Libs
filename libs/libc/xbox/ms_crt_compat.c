@@ -113,12 +113,7 @@ int _isnan(double x)  { return __builtin_isnan(x); }
  * string, so they translate before handing over to picolibc.
  */
 static int ms_vswprintf(wchar_t *buf, size_t n, const wchar_t *fmt, va_list ap) {
-    wchar_t stack[RXDK_MS_FORMAT_STACK];
-    wchar_t *heap;
-    const wchar_t *use = __rxdk_ms_wformat(fmt, stack, RXDK_MS_FORMAT_STACK, &heap);
-    int r = vswprintf(buf, n, use, ap);
-    __rxdk_ms_format_free(heap);
-    return r;
+    return __rxdk_ms_vsnwprintf(buf, n, fmt, ap);
 }
 int _vswprintf(wchar_t *buf, const wchar_t *fmt, va_list ap) {   /* old, no size */
     return ms_vswprintf(buf, (size_t)-1, fmt, ap);

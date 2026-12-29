@@ -289,15 +289,13 @@ char* fcvt(double value, int ndigit, int* decpt, int* sign);
 extern "C" const wchar_t* __rxdk_ms_wformat(const wchar_t* fmt, wchar_t* buf, size_t cap, wchar_t** heap);
 extern "C" void __rxdk_ms_format_free(void* heap);
 #endif
+// Microsoft's rule for text of exactly the buffer's length lives in libc.
+extern "C" int __rxdk_ms_vsnwprintf(wchar_t* buf, size_t n, const wchar_t* fmt, va_list ap);
 #ifndef _vsnwprintf
 static inline int
 _vsnwprintf(wchar_t* buffer, size_t count, const wchar_t* format, va_list ap)
 {
-    wchar_t _stack[RXDK_MS_FORMAT_STACK], *_heap;
-    const wchar_t* _use = __rxdk_ms_wformat(format, _stack, RXDK_MS_FORMAT_STACK, &_heap);
-    int _r = vswprintf(buffer, count, _use, ap);
-    __rxdk_ms_format_free(_heap);
-    return _r;
+    return __rxdk_ms_vsnwprintf(buffer, count, format, ap);
 }
 #endif
 #ifndef _i64tow
@@ -325,14 +323,11 @@ _i64tow(long long value, wchar_t* str, int radix)
 static inline int
 _snwprintf(wchar_t* buffer, size_t count, const wchar_t* format, ...)
 {
-    wchar_t _stack[RXDK_MS_FORMAT_STACK], *_heap;
-    const wchar_t* _use = __rxdk_ms_wformat(format, _stack, RXDK_MS_FORMAT_STACK, &_heap);
     va_list ap;
     int r;
     va_start(ap, format);
-    r = vswprintf(buffer, count, _use, ap);
+    r = __rxdk_ms_vsnwprintf(buffer, count, format, ap);
     va_end(ap);
-    __rxdk_ms_format_free(_heap);
     return r;
 }
 #endif

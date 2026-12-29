@@ -1532,6 +1532,16 @@ Notes:
     Synchronous
 */
 //////////////////////////////////////////////////////////////////////////////
+HRESULT CXo::_XOnlineDeleteCacheFile(DWORD dwCacheType)
+{
+    XoEnter("_XOnlineDeleteCacheFile");
+    // Returned, not ripped, in the debug library too
+    if (dwCacheType >= XONLC_MAX_CACHE_TYPES)
+        return(XoLeave(E_INVALIDARG));
+
+    return(XoLeave(CacheFileDelete((XONLC_TYPE)dwCacheType)));
+}
+
 HRESULT CXo::CacheFileDelete(XONLC_TYPE cacheType)
 {
     HRESULT hr = S_OK;

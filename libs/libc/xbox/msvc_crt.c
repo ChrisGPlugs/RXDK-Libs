@@ -55,27 +55,15 @@ int __cdecl _wcsicmp(const wchar_t *a, const wchar_t *b)
 
 int __cdecl _snwprintf(wchar_t *buf, size_t n, const wchar_t *fmt, ...)
 {
-    wchar_t stack[RXDK_MS_FORMAT_STACK];
-    wchar_t *heap;
-    const wchar_t *use;
     va_list ap;
     int r;
 
     if (!buf || n == 0) {
         return 0;
     }
-    use = __rxdk_ms_wformat(fmt, stack, RXDK_MS_FORMAT_STACK, &heap);
     va_start(ap, fmt);
-    r = vswprintf(buf, n, use, ap);
+    r = __rxdk_ms_vsnwprintf(buf, n, fmt, ap);
     va_end(ap);
-    __rxdk_ms_format_free(heap);
-    if (r < 0) {
-        buf[0] = L'\0';
-        return -1;
-    }
-    if ((size_t)r >= n) {
-        buf[n - 1] = L'\0';
-    }
     return r;
 }
 

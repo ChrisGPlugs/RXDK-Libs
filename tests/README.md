@@ -14,7 +14,9 @@ the `RxdkTests/` folder in VS Code.
 | Relative paths | default cwd is `D:\` (title dir), and relative `fopen`/`stat` resolve there (a deployed `probe.dat`). |
 | Text mode | a mode without `"b"` translates CR LF and LF as Microsoft's CRT does, narrow and wide, with `ftell`/`fseek`/`fgetpos`/`ungetc`/`freopen` and positions when appending. C++ stream positions (`tellg`, `seekg`, writing after reading) are in `stdlib/t_fstream_text.cpp`. |
 | MSVC string format | `%S`/`%C`/`%I64d` are translated through the bounded `snprintf`/`vsnprintf` (SDL's `SDL_vsnprintf` path). |
-| XOnline logon | `XOnlineLogon`, its task, `XOnlineLogonTaskGetResults`, `XOnlineGetLogonUsers` and `XOnlineGetServiceInfo` report the codes of `xonline.h`: no network connection with the cable out, cannot access the service without Xbox Live. `scripts\check-xonline-constants.ps1` checks the constants on the host. |
+| Wide printf bounds | `_snwprintf`/`_vsnwprintf` with text that fits, exactly fills and overflows the buffer. |
+| `new (std::nothrow)` | Returns null, rather than throwing or aborting, when there is not the memory. |
+| XOnline logon | `XOnlineLogon`, its task, `XOnlineLogonTaskGetResults`, `XOnlineGetLogonUsers` and `XOnlineGetServiceInfo` report the codes of `xonline.h`: no network connection with the cable out, cannot access the service without Xbox Live. `_XOnlineDeleteCacheFile` refuses a type there is none of, finds nothing the second time, and needs `XOnlineStartup`. `scripts\check-xonline-constants.ps1` checks the constants on the host. |
 | Network shut down | Socket, XNet and XOnline calls made after cleanup or before startup are refused (`WSANOTINITIALISED`, `XONLINE_E_NOT_INITIALIZED`) instead of crashing, and networking still starts afterwards. Only an optimised build can fail this, so run it in Release too. |
 | Memory unit | `XReadMUMetaData` reads a unit's header without writing over it, mounted or not. Skipped with no unit fitted. A library that fails this overwrites the unit, so use a spare. |
 | C++ exceptions | throw across a frame, destructor on unwind, catch-by-type, `what()`, rethrow. Needs `"exceptions": true`. |

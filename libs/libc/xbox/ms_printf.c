@@ -34,6 +34,7 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <wchar.h>
 
 #include "ms_printf.h"
@@ -231,6 +232,33 @@ void __rxdk_ms_format_free(void *heap)
     if (heap) {
         free(heap);
     }
+}
+
+int __rxdk_ms_vsnwprintf(wchar_t *buf, size_t n, const wchar_t *fmt, va_list ap)
+{
+    wchar_t stack[RXDK_MS_FORMAT_STACK];
+    wchar_t *heap;
+    const wchar_t *use = __rxdk_ms_wformat(fmt, stack, RXDK_MS_FORMAT_STACK, &heap);
+    va_list again;
+    int r;
+
+    va_copy(again, ap);
+    r = vswprintf(buf, n, use, ap);
+    /* C99 keeps a place for the terminator, so text of exactly n characters
+     * failed above. Format it again with that place, and copy all n. */
+    if (r < 0 && buf && n && n < (size_t)-1 / (2 * sizeof(wchar_t))) {
+        wchar_t *whole = (wchar_t *)malloc((n + 1) * sizeof(wchar_t));
+        if (whole) {
+            if (vswprintf(whole, n + 1, use, again) == (int)n) {
+                memcpy(buf, whole, n * sizeof(wchar_t));
+                r = (int)n;
+            }
+            free(whole);
+        }
+    }
+    va_end(again);
+    __rxdk_ms_format_free(heap);
+    return r;
 }
 
 int __cdecl sprintf(char *s, const char *fmt, ...)

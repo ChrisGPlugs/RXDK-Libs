@@ -30,6 +30,14 @@ const wchar_t *__rxdk_ms_wformat(const wchar_t *fmt, wchar_t *buf, size_t cap, w
 void __rxdk_ms_format_free(void *heap);
 
 /*
+ * MSVC's _vsnwprintf, for every _snwprintf/_vsnwprintf spelling: translates the
+ * format, and stores text of exactly n characters whole, with no terminator,
+ * returning n. Text that fits is terminated. Longer text returns -1 and, unlike
+ * MSVC's, is cut to n-1 characters and terminated.
+ */
+int __rxdk_ms_vsnwprintf(wchar_t *buf, size_t n, const wchar_t *fmt, va_list ap);
+
+/*
  * Non-translating bounded formatter: picolibc's vsnprintf body (C99 semantics --
  * writes at most n-1 chars + NUL, returns the length it would have needed). The
  * public snprintf/vsnprintf translate the MSVC format and then call this; the

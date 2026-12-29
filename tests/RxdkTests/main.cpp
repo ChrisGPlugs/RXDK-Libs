@@ -17,8 +17,10 @@
 #include <xtl.h>
 #include <winsockx.h>
 #include <xonline.h>
+#include <xsystem.h>
 
 #include <exception>
+#include <new>
 #include <stdexcept>
 #include <string>
 
@@ -245,6 +247,53 @@ static void vfmt(char *buf, size_t n, const char *fmt, ...)
     va_start(ap, fmt);
     vsnprintf(buf, n, fmt, ap);
     va_end(ap);
+}
+
+// MSVC's _snwprintf and _vsnwprintf at the end of the buffer.
+static int vwfmt(wchar_t *buf, size_t n, const wchar_t *fmt, ...)
+{
+    va_list ap;
+    va_start(ap, fmt);
+    int r = _vsnwprintf(buf, n, fmt, ap);
+    va_end(ap);
+    return r;
+}
+
+static void section_wide_printf_bounds()
+{
+    wchar_t buf[8];
+    for (int i = 0; i < 2; ++i) {
+        int (*format)(wchar_t *, size_t, const wchar_t *, ...) = i ? vwfmt : _snwprintf;
+        const char *name = i ? "_vsnwprintf" : "_snwprintf";
+        char what[96];
+
+        wmemset(buf, L'#', 8);
+        int r = format(buf, 4, L"%d", 123);
+        snprintf(what, sizeof what, "%s: text that fits is terminated", name);
+        check(r == 3 && wcscmp(buf, L"123") == 0 && buf[4] == L'#', what);
+
+        wmemset(buf, L'#', 8);
+        r = format(buf, 4, L"%d", 1234);
+        snprintf(what, sizeof what, "%s: exactly full keeps every character, unterminated", name);
+        check(r == 4 && wmemcmp(buf, L"1234####", 8) == 0, what);
+
+        wmemset(buf, L'#', 8);
+        r = format(buf, 4, L"%hs", "abcdef");
+        snprintf(what, sizeof what, "%s: longer text returns -1, cut and terminated", name);
+        check(r == -1 && wcscmp(buf, L"abc") == 0 && buf[4] == L'#', what);
+    }
+}
+
+/* Titles check this form of new for null, so failing must not throw or abort. */
+static void section_nothrow_new()
+{
+    DbgPrint("-- new (std::nothrow) --\n");
+    char *volatile block = new (std::nothrow) char[0x40000000];
+    check(block == NULL, "more than the console has: null");
+    delete[] block;
+    block = new (std::nothrow) char[16];
+    check(block != NULL, "a small block");
+    delete[] block;
 }
 
 static void section_string_format()
@@ -559,6 +608,17 @@ static void section_xonline_logon(void)
         return;
     }
     check(SUCCEEDED(XOnlineStartup(NULL)), "XOnlineStartup");
+
+    /* Only a cache is deleted. The second delete has nothing left to find. */
+    check(_XOnlineDeleteCacheFile(0x100) == E_INVALIDARG, "delete cache file: no such type");
+    HRESULT cached = _XOnlineDeleteCacheFile(XONLINE_CACHE_BILLING);
+    DbgPrint("  delete billing cache=0x%08X\n", (unsigned)cached);
+    check(cached == S_OK || cached == HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND),
+          "delete cache file");
+    check(_XOnlineDeleteCacheFile(XONLINE_CACHE_BILLING)
+              == HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND),
+          "delete cache file again: not found");
+
     HANDLE event = CreateEventA(NULL, FALSE, FALSE, NULL);
     check(event != NULL, "logon event");
 
@@ -658,6 +718,8 @@ static void section_network_shut_down(void)
     check(XOnlineLogon(users, &service, 1, NULL, &task) == XONLINE_E_NOT_INITIALIZED && !task,
           "XOnlineLogon");
     check(XOnlineCleanup() == XONLINE_E_NOT_INITIALIZED, "XOnlineCleanup again");
+    check(_XOnlineDeleteCacheFile(XONLINE_CACHE_BILLING) == XONLINE_E_NOT_INITIALIZED,
+          "delete cache file");
 
     /* Refusing must leave the next start working. */
     WSADATA wsa;
@@ -731,6 +793,8 @@ int main()
     section_text_mode();
     DbgPrint("-- MSVC string format --\n");
     section_string_format();
+    section_wide_printf_bounds();
+    section_nothrow_new();
     DbgPrint("-- stderr line buffering --\n");
     section_stderr_buffering();
     DbgPrint("-- XOnline logon --\n");

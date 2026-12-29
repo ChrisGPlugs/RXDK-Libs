@@ -3290,6 +3290,7 @@ struct CSgMsgXbToXbForward : public CSgMsgHdr
     XONAPI (HRESULT,                _XOnlineSetUserInMU, (CHAR chDrive, PXONLINE_USER pUser), (chDrive, pUser)) \
     XONAPI (HRESULT,                _XOnlineRemoveUserFromHD, (PXONLINE_USER pUser), (pUser)) \
     XONAPI (BOOL,                   _XOnlineIsUserCredentialPresent, (PXONLINE_USER pUser), (pUser)) \
+    XONAPI (HRESULT,                _XOnlineDeleteCacheFile, (DWORD dwCacheType), (dwCacheType)) \
     XONAPI (HRESULT,                _XOnlineOverrideInfo, (LPSTR pszXOnlineIniFile), (pszXOnlineIniFile)) \
     XONAPI (DWORD,                  _XOnlineSetTitleId, (DWORD dwTitleId), (dwTitleId)) \
     XONAPI (DWORD,                  _XOnlineSetTitleVersion, (DWORD dwTitleVersion), (dwTitleVersion)) \
