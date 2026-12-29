@@ -634,7 +634,10 @@ NTSTATUS CXnNic::NicInit(XNetInitParams * pxnip)
 
         SetInitFlag(INITF_NIC);
 
-        if (fLinkIsUp)
+        // RXDK: the server's answer is whether the cable was in when it started. A
+        // title that restarts the network after plugging it in would never get an
+        // address, so look at the link now too.
+        if (fLinkIsUp || (PhyGetLinkState(TRUE) & XNET_ETHERNET_LINK_ACTIVE))
         {
             SetInitFlag(INITF_CONNECTED_BOOT);
         }
