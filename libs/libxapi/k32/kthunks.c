@@ -15,7 +15,7 @@
 #include "basedll.h"
 #include <stdio.h>
 #include <wchar.h>
-#include "ms_printf.h"
+#include "ms_printf.h"   /* RXDK_MS_FORMAT_STACK */
 
 
 VOID
@@ -78,14 +78,9 @@ wvsprintfW(
     IN LPCWSTR lpFmt,
     IN va_list arglist)
 {
-    wchar_t stack[RXDK_MS_FORMAT_STACK];
-    wchar_t *heap;
-    const wchar_t *use;
     int ret;
 
-    use = __rxdk_ms_wformat(lpFmt, stack, RXDK_MS_FORMAT_STACK, &heap);
-    ret = vswprintf(lpOut, WVSPRINTF_MAX_OUTPUT, use, arglist);
-    __rxdk_ms_format_free(heap);
+    ret = vswprintf(lpOut, WVSPRINTF_MAX_OUTPUT, lpFmt, arglist);
 
     return ret;
 }
@@ -97,14 +92,9 @@ wvsprintfA(
     IN LPCSTR lpFmt,
     IN va_list arglist)
 {
-    char stack[RXDK_MS_FORMAT_STACK];
-    char *heap;
-    const char *use;
     int ret;
 
-    use = __rxdk_ms_format(lpFmt, stack, RXDK_MS_FORMAT_STACK, &heap);
-    ret = vsnprintf(lpOut, WVSPRINTF_MAX_OUTPUT, use, arglist);
-    __rxdk_ms_format_free(heap);
+    ret = vsnprintf(lpOut, WVSPRINTF_MAX_OUTPUT, lpFmt, arglist);
 
     return ret;
 }

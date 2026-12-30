@@ -145,7 +145,9 @@ typedef const char* LPCTSTR;
 /* Fixed-width Win32 types. These normally come from basetsd.h, which winnt.h
    pulls -- but NT_INCLUDED skips winnt.h, so basetsd.h is skipped too. The
    public D3DX surface uses UINT32/etc. */
-#ifndef _RXDK_FIXEDWIDTH_INTS
+/* Skipped when basetsd.h has already supplied them (its LONG-sized types differ
+   in spelling from these, so both together do not compile). */
+#if !defined(_RXDK_FIXEDWIDTH_INTS) && !defined(_BASETSD_H_)
 #define _RXDK_FIXEDWIDTH_INTS
 typedef signed char INT8;
 typedef short INT16;
@@ -217,17 +219,17 @@ typedef unsigned int DWORD32;
 extern "C" {
 #endif
 #ifndef _snprintf
-int _snprintf(char* buffer, size_t count, const char* format, ...);
+int __cdecl _snprintf(char* buffer, size_t count, const char* format, ...);
 #endif
 #ifndef _vsnprintf
-int _vsnprintf(char* buffer, size_t count, const char* format, va_list ap);
+int __cdecl _vsnprintf(char* buffer, size_t count, const char* format, va_list ap);
 #endif
 // MSVC's portable way to ask how long a formatted string would be.
 #ifndef _scprintf
-int _scprintf(const char* format, ...);
+int __cdecl _scprintf(const char* format, ...);
 #endif
 #ifndef _vscprintf
-int _vscprintf(const char* format, va_list ap);
+int __cdecl _vscprintf(const char* format, va_list ap);
 #endif
 #ifdef __cplusplus
 }
@@ -259,7 +261,7 @@ int _vscprintf(const char* format, va_list ap);
 #ifdef __cplusplus
 extern "C" {
 #endif
-char* fcvt(double value, int ndigit, int* decpt, int* sign);
+char* __cdecl fcvt(double value, int ndigit, int* decpt, int* sign);
 #ifdef __cplusplus
 }
 #endif
@@ -276,21 +278,12 @@ char* fcvt(double value, int ndigit, int* decpt, int* sign);
 // MSVC wide CRT helpers the samples call. _snwprintf/_vsnwprintf map to C99 vswprintf (same arg
 // shape); _itow/_i64tow are small base-radix conversions (picolibc has no _itow/_i64tow).
 //
-// Every wide entry point below has to respell the format before picolibc sees it: MSVC and C99
-// disagree about which conversion means "wide" (MSVC's %S is whatever the function is not) and
-// MSVC spells the 64-bit size %I64. picolibc echoes a conversion it does not know verbatim, so
-// swprintf(buf, L"\"%S\"", name) used to put the literal text "%S" on screen. The translator
-// lives in libc (ms_printf.c) and keeps C linkage.
+// MSVC's format spellings (%S, %I64, a wide %s) are read by libc's printf engine itself.
 #ifdef __cplusplus
 #include <wchar.h> // vswprintf
 #include <stdarg.h>
-#ifndef RXDK_MS_FORMAT_STACK
-#define RXDK_MS_FORMAT_STACK 256
-extern "C" const wchar_t* __rxdk_ms_wformat(const wchar_t* fmt, wchar_t* buf, size_t cap, wchar_t** heap);
-extern "C" void __rxdk_ms_format_free(void* heap);
-#endif
 // Microsoft's rule for text of exactly the buffer's length lives in libc.
-extern "C" int __rxdk_ms_vsnwprintf(wchar_t* buf, size_t n, const wchar_t* fmt, va_list ap);
+extern "C" int __cdecl __rxdk_ms_vsnwprintf(wchar_t* buf, size_t n, const wchar_t* fmt, va_list ap);
 #ifndef _vsnwprintf
 static inline int
 _vsnwprintf(wchar_t* buffer, size_t count, const wchar_t* format, va_list ap)
@@ -299,25 +292,8 @@ _vsnwprintf(wchar_t* buffer, size_t count, const wchar_t* format, va_list ap)
 }
 #endif
 #ifndef _i64tow
-static inline wchar_t*
-_i64tow(long long value, wchar_t* str, int radix)
-{
-    wchar_t *p = str, *lo, *hi;
-    unsigned long long uv = (radix == 10 && value < 0) ? (*p++ = L'-', (unsigned long long)(-value)) : (unsigned long long)value;
-    lo = p;
-    do {
-        unsigned d = (unsigned)(uv % (unsigned)radix);
-        *p++ = (wchar_t)(d < 10 ? L'0' + d : L'a' + d - 10);
-        uv /= (unsigned)radix;
-    } while (uv);
-    *p = 0;
-    for (hi = p - 1; lo < hi; ++lo, --hi) {
-        wchar_t t = *lo;
-        *lo = *hi;
-        *hi = t;
-    }
-    return str;
-}
+// The one body is libc's.
+extern "C" wchar_t* __cdecl _i64tow(long long value, wchar_t* str, int radix);
 #endif
 #ifndef _snwprintf
 static inline int
@@ -329,13 +305,6 @@ _snwprintf(wchar_t* buffer, size_t count, const wchar_t* format, ...)
     r = __rxdk_ms_vsnwprintf(buffer, count, format, ap);
     va_end(ap);
     return r;
-}
-#endif
-#ifndef _wtol
-static inline long
-_wtol(const wchar_t* str)
-{
-    return wcstol(str, (wchar_t**)0, 10);
 }
 #endif
 #ifndef _itow
@@ -384,13 +353,10 @@ _itow(int value, wchar_t* str, int radix)
 inline int
 swprintf(wchar_t* _Dst, const wchar_t* _Fmt, ...)
 {
-    wchar_t _stack[RXDK_MS_FORMAT_STACK], *_heap;
-    const wchar_t* _use = __rxdk_ms_wformat(_Fmt, _stack, RXDK_MS_FORMAT_STACK, &_heap);
     va_list _Args;
     va_start(_Args, _Fmt);
-    int _Ret = vswprintf(_Dst, (size_t)-1, _use, _Args);
+    int _Ret = vswprintf(_Dst, (size_t)-1, _Fmt, _Args);
     va_end(_Args);
-    __rxdk_ms_format_free(_heap);
     return _Ret;
 }
 #endif

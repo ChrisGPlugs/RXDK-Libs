@@ -36,7 +36,8 @@
 #ifndef _XBOX
 #define _XBOX 1
 #endif
-#if !defined(XNET_BUILD_LIBX) && !defined(XNET_BUILD_LIBO)
+/* XNET_BUILD_LIBM: the stack as xbdm.dll compiles it into itself. */
+#if !defined(XNET_BUILD_LIBX) && !defined(XNET_BUILD_LIBO) && !defined(XNET_BUILD_LIBM)
 #define XNET_BUILD_LIBO 1
 #endif
 #ifndef DBG

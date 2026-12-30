@@ -227,15 +227,7 @@ static __inline long _Pow_int(long base, long exp)
     return result;
 }
 #endif
-static __inline wchar_t *_ultow(unsigned long value, wchar_t *str, int radix)
-{
-    wchar_t tmp[33]; int i = 0;
-    if (radix < 2 || radix > 36) { str[0] = 0; return str; }
-    if (value == 0) tmp[i++] = L'0';
-    while (value) { unsigned d = (unsigned)(value % (unsigned)radix); tmp[i++] = (wchar_t)(d < 10 ? L'0' + d : L'a' + d - 10); value /= (unsigned)radix; }
-    int j = 0; while (i > 0) str[j++] = tmp[--i]; str[j] = 0;
-    return str;
-}
+#include <stdlib.h>   /* _ultow: the body is libc's */
 
 /* Force RETAIL: the components' #if DBG paths pull DirectMusic debug diagnostics
    (DbgPrint traces + debug-context globals) not built for playback. */

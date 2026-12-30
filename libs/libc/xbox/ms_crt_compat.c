@@ -22,6 +22,10 @@
  *                                -> MS FILE / atexit-table ABI, need a layout
  *                                   decision (tracked in the parity memo)
  */
+/* wcscasecmp, swab, itoa and the rest, which strict C23 hides */
+#define _DEFAULT_SOURCE 1
+#define _GNU_SOURCE 1
+
 #include <errno.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -34,45 +38,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
+#include <unistd.h>   /* swab */
 #include "ms_printf.h"
 
-/* picolibc xboxog does not expose a few POSIX/BSD primitives this compat layer
- * forwards to (the xbox360 picolibc branch has them). Provide file-local
- * fallbacks so the MS-CRT surface is self-contained. TODO: fold these into the
- * picolibc xboxog branch to match xbox360, then drop this block. */
-static int wcsncasecmp(const wchar_t *a, const wchar_t *b, size_t n) {
-    for (; n && *a && *a == *b; --n, ++a, ++b) { }
-    if (n == 0) return 0;
-    return (int)towlower(*a) - (int)towlower(*b);
-}
-static size_t wcsnlen(const wchar_t *s, size_t n) {
-    size_t i = 0;
-    while (i < n && s[i]) ++i;
-    return i;
-}
-static char *strtok_r(char *s, const char *delim, char **ctx) {
-    if (!s) s = *ctx;
-    if (!s) return NULL;
-    s += strspn(s, delim);
-    if (!*s) { *ctx = NULL; return NULL; }
-    char *tok = s;
-    s += strcspn(s, delim);
-    if (*s) { *s = '\0'; *ctx = s + 1; } else { *ctx = NULL; }
-    return tok;
-}
-static char *itoa(int v, char *buf, int radix) {
-    /* signed itoa: base-10 handles the sign, other bases are unsigned. */
-    char tmp[34];
-    int i = 0, neg = (radix == 10 && v < 0);
-    unsigned int u = neg ? (unsigned int)(-v) : (unsigned int)v;
-    if (u == 0) tmp[i++] = '0';
-    while (u) { int d = u % (unsigned)radix; tmp[i++] = (char)(d < 10 ? '0' + d : 'a' + d - 10); u /= (unsigned)radix; }
-    int j = 0;
-    if (neg) buf[j++] = '-';
-    while (i) buf[j++] = tmp[--i];
-    buf[j] = '\0';
-    return buf;
-}
 /* strdup: provided by picolibc (declared in <string.h>, defined in
    libc/string/strdup.c) as of the unified xbox picolibc; _strdup below forwards
    to it. (The old xboxog picolibc didn't declare it, so this file used to carry
@@ -81,11 +49,15 @@ static char *itoa(int v, char *buf, int radix) {
 /* ---- case-insensitive compares (MS spelling -> POSIX) ---- */
 int _strnicmp(const char *a, const char *b, size_t n)  { return strncasecmp(a, b, n); }
 int _strcmpi(const char *a, const char *b)             { return strcasecmp(a, b); }
+int strcmpi(const char *a, const char *b)              { return strcasecmp(a, b); }
 /* bare (non-underscore) spellings -- MS ships these in oldnames.lib as aliases to
    the underscore forms; shipped libs import them directly. */
 int stricmp(const char *a, const char *b)              { return strcasecmp(a, b); }
 int strnicmp(const char *a, const char *b, size_t n)   { return strncasecmp(a, b, n); }
 int _wcsnicmp(const wchar_t *a, const wchar_t *b, size_t n) { return wcsncasecmp(a, b, n); }
+int wcsnicmp(const wchar_t *a, const wchar_t *b, size_t n)  { return wcsncasecmp(a, b, n); }
+int wcsicmp(const wchar_t *a, const wchar_t *b)             { return wcscasecmp(a, b); }
+int memicmp(const void *a, const void *b, size_t n)         { return _memicmp(a, b, n); }
 
 /* ---- in-place wide lowercase ---- */
 wchar_t *_wcslwr(wchar_t *s) {
@@ -97,6 +69,8 @@ int _wcslwr_s(wchar_t *s, size_t n) {            /* errno_t; 0 == success */
     for (size_t i = 0; i < n && s[i]; ++i) s[i] = (wchar_t)towlower(s[i]);
     return 0;
 }
+
+wchar_t *wcslwr(wchar_t *s) { return _wcslwr(s); }
 
 /* ---- wide string -> number ---- */
 double _wtof(const wchar_t *s)  { return wcstod(s, NULL); }
@@ -257,7 +231,13 @@ static int rxdk_sscanf_s(const char *in, const char *fmt, va_list ap) {
         if (*f == '*') { suppress = 1; f++; }
         char wbuf[8]; int wi = 0;
         while (isdigit((unsigned char)*f) && wi < 6) wbuf[wi++] = *f++;
-        while (*f=='h'||*f=='l'||*f=='L'||*f=='j'||*f=='z'||*f=='t') f++;
+        const char *mod = f;            /* kept: sscanf() reads the width from it */
+        while (*f=='h'||*f=='l'||*f=='L'||*f=='j'||*f=='z'||*f=='t'||*f=='w'||*f=='I') {
+            if (f[0]=='I' && ((f[1]=='6'&&f[2]=='4') || (f[1]=='3'&&f[2]=='2'))) f += 3;
+            else f++;
+        }
+        int ml = (int)(f - mod);
+        if (ml > 3) break;
         char conv = *f;
         const char *setstart = 0;
         if (conv == '[') {
@@ -270,16 +250,18 @@ static int rxdk_sscanf_s(const char *in, const char *fmt, va_list ap) {
         if (conv == '%') { while (isspace((unsigned char)*in)) in++; if (*in=='%') in++; else break; continue; }
         if (!conv) break;
 
-        char mini[80]; int consumed = 0, r; int is_str = (conv=='s'||conv=='c'||conv=='[');
+        char mini[80]; int consumed = 0, r; int is_str = (conv=='s'||conv=='c'||conv=='S'||conv=='C'||conv=='[');
         if (is_str && !suppress) {
             void *buf = va_arg(ap, void *);
             size_t rsize = va_arg(ap, size_t);
-            int width = (conv=='c') ? (wi ? atoi(wbuf) : 1) : (int)(rsize ? rsize - 1 : 0);
-            if (conv=='c' && (size_t)width > rsize) width = (int)rsize;
+            int is_char = (conv=='c'||conv=='C');
+            wbuf[wi] = 0;
+            int width = is_char ? (wi ? atoi(wbuf) : 1) : (int)(rsize ? rsize - 1 : 0);
+            if (is_char && (size_t)width > rsize) width = (int)rsize;
             if (width < 0) width = 0;
             int n;
-            if (conv=='[') n = snprintf(mini, sizeof mini, "%%%d%.*s%%n", width, (int)(f - setstart), setstart);
-            else           n = snprintf(mini, sizeof mini, "%%%d%c%%n", width, conv);
+            if (conv=='[') n = snprintf(mini, sizeof mini, "%%%d%.*s%.*s%%n", width, ml, mod, (int)(f - setstart), setstart);
+            else           n = snprintf(mini, sizeof mini, "%%%d%.*s%c%%n", width, ml, mod, conv);
             if (n < 0 || n >= (int)sizeof mini) break;
             r = sscanf(in, mini, buf, &consumed);
             if (r < 1) break;
@@ -315,9 +297,15 @@ static int rxdk_swscanf_s(const wchar_t *in, const wchar_t *fmt, va_list ap) {
         const wchar_t *spec = f++;
         int suppress = 0;
         if (*f == L'*') { suppress = 1; f++; }
-        char wbuf[8]; int wi = 0, narrow = 0;
+        char wbuf[8]; int wi = 0;
         while (*f >= L'0' && *f <= L'9' && wi < 6) wbuf[wi++] = (char)*f++;
-        while (*f==L'h'||*f==L'l'||*f==L'L'||*f==L'j'||*f==L'z'||*f==L't') { if (*f==L'h') narrow = 1; f++; }
+        const wchar_t *mod = f;
+        while (*f==L'h'||*f==L'l'||*f==L'L'||*f==L'j'||*f==L'z'||*f==L't'||*f==L'w'||*f==L'I') {
+            if (f[0]==L'I' && ((f[1]==L'6'&&f[2]==L'4') || (f[1]==L'3'&&f[2]==L'2'))) f += 3;
+            else f++;
+        }
+        int ml = (int)(f - mod);
+        if (ml > 3) break;
         wchar_t conv = *f;
         const wchar_t *setstart = 0;
         if (conv == L'[') { setstart = f; f++; if (*f==L'^') f++; if (*f==L']') f++; while (*f && *f != L']') f++; if (*f==L']') f++; }
@@ -325,20 +313,20 @@ static int rxdk_swscanf_s(const wchar_t *in, const wchar_t *fmt, va_list ap) {
         if (conv == L'%') { while (iswspace(*in)) in++; if (*in==L'%') in++; else break; continue; }
         if (!conv) break;
 
-        wchar_t mini[80]; int consumed = 0, r; int is_str = (conv==L's'||conv==L'c'||conv==L'[');
+        wchar_t mini[80]; int consumed = 0, r; int is_str = (conv==L's'||conv==L'c'||conv==L'S'||conv==L'C'||conv==L'[');
         if (is_str && !suppress) {
             void *buf = va_arg(ap, void *);
             size_t rsize = va_arg(ap, size_t);
-            int width = (conv==L'c') ? (wi ? atoi(wbuf) : 1) : (int)(rsize ? rsize - 1 : 0);
-            if (conv==L'c' && (size_t)width > rsize) width = (int)rsize;
+            int is_char = (conv==L'c'||conv==L'C');
+            wbuf[wi] = 0;
+            int width = is_char ? (wi ? atoi(wbuf) : 1) : (int)(rsize ? rsize - 1 : 0);
+            if (is_char && (size_t)width > rsize) width = (int)rsize;
             if (width < 0) width = 0;
             /* build "%<width><conv-or-set>%n" as wide */
             int m = 0; mini[m++] = L'%';
             { char tmp[24]; int tn = snprintf(tmp, sizeof tmp, "%d", width);
               for (int i = 0; i < tn; ++i) mini[m++] = (wchar_t)(unsigned char)tmp[i]; }
-            /* MS wide scanf treats %s/%c/%[ as WIDE by default; our standard
-               swscanf needs the 'l' modifier for that (bare %s is a char*). */
-            if (!narrow) mini[m++] = L'l';
+            for (int i = 0; i < ml; ++i) mini[m++] = mod[i];
             if (conv==L'[') { for (const wchar_t *s = setstart; s < f && m < 74; ++s) mini[m++] = *s; }
             else mini[m++] = conv;
             mini[m++] = L'%'; mini[m++] = L'n'; mini[m] = 0;
@@ -379,9 +367,8 @@ int _memicmp(const void *a, const void *b, size_t n) {
 
 /* ---- misc string ---- */
 char *_strdup(const char *s)                       { return strdup(s); }
-void  _swab(char *src, char *dst, int n) {          /* swap adjacent byte pairs */
-    for (n &= ~1; n > 0; n -= 2, src += 2, dst += 2) { dst[0] = src[1]; dst[1] = src[0]; }
-}
+/* MSVC leaves an odd last byte alone, where swab() would write a NUL. */
+void  _swab(char *src, char *dst, int n)           { swab(src, dst, n & ~1); }
 char *strtok_s(char *s, const char *delim, char **ctx) { return strtok_r(s, delim, ctx); }
 wchar_t *wcstok_s(wchar_t *s, const wchar_t *delim, wchar_t **ctx) { return wcstok(s, delim, ctx); }
 
@@ -401,6 +388,8 @@ char *_ltoa(long v, char *b, int r)              { return (r == 10 && v < 0) ? u
 char *_ultoa(unsigned long v, char *b, int r)    { return u2s(v, b, r, 0); }
 char *_i64toa(long long v, char *b, int r)       { return (r == 10 && v < 0) ? u2s((unsigned long long)(-v), b, r, 1) : u2s((unsigned long long)v, b, r, 0); }
 char *_ui64toa(unsigned long long v, char *b, int r) { return u2s(v, b, r, 0); }
+char *ltoa(long v, char *b, int r)               { return _ltoa(v, b, r); }
+char *ultoa(unsigned long v, char *b, int r)     { return _ultoa(v, b, r); }
 static int u2s_s(unsigned long long v, char *b, size_t n, int radix, int neg) {
     char tmp[66]; u2s(v, tmp, radix, neg);
     size_t len = strlen(tmp);
@@ -544,9 +533,9 @@ void qsort_s(void *base, size_t num, size_t size,
 double _HUGE = __builtin_huge_val();
 /* MS _tolower/_toupper: the case-mappers (map to the standard ones -- close
    enough; MS's are the unchecked fast forms). */
-int _tolower(int c) { return tolower(c); }
-int _toupper(int c) { return toupper(c); }
-char *_gcvt(double v, int ndig, char *buf) { snprintf(buf, (size_t)ndig + 8, "%.*g", ndig, v); return buf; }
+int (_tolower)(int c) { return tolower(c); }   /* parenthesised: ctype.h has a macro too */
+int (_toupper)(int c) { return toupper(c); }
+char *_gcvt(double v, int ndig, char *buf) { return gcvt(v, ndig, buf); }
 _Noreturn void _invoke_watson(const wchar_t *e, const wchar_t *f, const wchar_t *fi, unsigned l, uintptr_t r) {
     (void)e; (void)f; (void)fi; (void)l; (void)r; abort();
 }

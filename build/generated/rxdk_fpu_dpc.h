@@ -30,6 +30,15 @@
 #ifndef RXDK_FPU_SAFE_DPC_H
 #define RXDK_FPU_SAFE_DPC_H
 
+/* The debug monitor's copy of libxnet (XNET_BUILD_LIBM) is built with
+ * -mno-sse -mno-mmx and has no floating-point math, so its DPCs cannot disturb
+ * the interrupted thread's registers, and like the 5849 xbdm it registers the
+ * routines directly. */
+#if defined(XNET_BUILD_LIBM)
+#define RXDK_FPU_SAFE_DPC_DEFINE(Routine)
+#define RXDK_FPU_SAFE_DPC(Routine) ((PKDEFERRED_ROUTINE)(Routine))
+#else
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -83,5 +92,7 @@ static void __attribute__((__stdcall__)) RxdkFpuSafeDpc(void *Dpc, void *Deferre
 #define RXDK_FPU_SAFE_DPC(Routine) ((PKDEFERRED_ROUTINE)Routine##_RxdkFpuSafe)
 
 #endif
+
+#endif /* XNET_BUILD_LIBM */
 
 #endif /* RXDK_FPU_SAFE_DPC_H */

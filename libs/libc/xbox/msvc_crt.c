@@ -13,44 +13,33 @@
  * and picolibc simply does not provide MSVC's underscore spellings.
  */
 
+/* wcscasecmp, swab, itoa and the rest, which strict C23 hides */
+#define _DEFAULT_SOURCE 1
+#define _GNU_SOURCE 1
+
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h> /* malloc/free: _vsnprintf's truncation path */
 #include <string.h> /* memcpy */
+#include <strings.h> /* strcasecmp */
 #include <wchar.h>
 
-#include "ms_printf.h" /* %S/%C translation: these take MSVC format strings */
+#include "ms_printf.h" /* __rxdk_vsnprintf_core */
 
 #ifndef __cdecl
 #define __cdecl
 #endif
 
+/* One body per comparison: picolibc's. The other spellings (ms_crt_compat.c)
+ * reach the same code. */
 int __cdecl _stricmp(const char *a, const char *b)
 {
-    while (*a && *b) {
-        char ca = (char)((*a >= 'A' && *a <= 'Z') ? *a + 32 : *a);
-        char cb = (char)((*b >= 'A' && *b <= 'Z') ? *b + 32 : *b);
-        if (ca != cb) {
-            return (int)ca - (int)cb;
-        }
-        a++;
-        b++;
-    }
-    return (int)(unsigned char)*a - (int)(unsigned char)*b;
+    return strcasecmp(a, b);
 }
 
 int __cdecl _wcsicmp(const wchar_t *a, const wchar_t *b)
 {
-    while (*a && *b) {
-        wchar_t ca = (*a >= L'A' && *a <= L'Z') ? *a + 32 : *a;
-        wchar_t cb = (*b >= L'A' && *b <= L'Z') ? *b + 32 : *b;
-        if (ca != cb) {
-            return (int)ca - (int)cb;
-        }
-        a++;
-        b++;
-    }
-    return (int)*a - (int)*b;
+    return wcscasecmp(a, b);
 }
 
 int __cdecl _snwprintf(wchar_t *buf, size_t n, const wchar_t *fmt, ...)
@@ -100,12 +89,8 @@ int __cdecl _snwprintf(wchar_t *buf, size_t n, const wchar_t *fmt, ...)
 
 int __cdecl _vscprintf(const char *fmt, va_list ap)
 {
-    char stack[RXDK_MS_FORMAT_STACK];
-    char *heap;
-    const char *use = __rxdk_ms_format(fmt, stack, sizeof(stack), &heap);
-    int r = __rxdk_vsnprintf_core(NULL, 0, use, ap);
+    int r = __rxdk_vsnprintf_core(NULL, 0, fmt, ap);
 
-    __rxdk_ms_format_free(heap);
     return r;
 }
 
@@ -123,33 +108,27 @@ int __cdecl _scprintf(const char *fmt, ...)
 
 int __cdecl _vsnprintf(char *buf, size_t n, const char *fmt, va_list ap)
 {
-    char stack[RXDK_MS_FORMAT_STACK];
-    char *heap;
-    const char *use = __rxdk_ms_format(fmt, stack, sizeof(stack), &heap);
     va_list measure;
     int needed;
     int r;
 
     if (!buf || n == 0) {
-        r = __rxdk_vsnprintf_core(NULL, 0, use, ap);
-        __rxdk_ms_format_free(heap);
+        r = __rxdk_vsnprintf_core(NULL, 0, fmt, ap);
         return r;
     }
 
     va_copy(measure, ap);
-    needed = __rxdk_vsnprintf_core(NULL, 0, use, measure);
+    needed = __rxdk_vsnprintf_core(NULL, 0, fmt, measure);
     va_end(measure);
 
     if (needed < 0) {
         buf[0] = '\0';
-        __rxdk_ms_format_free(heap);
         return -1;
     }
 
     if ((size_t)needed < n) {
         /* Fits with room for the terminator: C99 behaviour is what MSVC does. */
-        r = __rxdk_vsnprintf_core(buf, n, use, ap);
-        __rxdk_ms_format_free(heap);
+        r = __rxdk_vsnprintf_core(buf, n, fmt, ap);
         return r;
     }
 
@@ -162,16 +141,15 @@ int __cdecl _vsnprintf(char *buf, size_t n, const char *fmt, va_list ap)
         char *scratch = (char *)malloc((size_t)needed + 1);
 
         if (scratch) {
-            __rxdk_vsnprintf_core(scratch, (size_t)needed + 1, use, ap);
+            __rxdk_vsnprintf_core(scratch, (size_t)needed + 1, fmt, ap);
             memcpy(buf, scratch, n);
             free(scratch);
         } else {
             /* Out of memory: a short-by-one result beats leaving buf untouched. */
-            __rxdk_vsnprintf_core(buf, n, use, ap);
+            __rxdk_vsnprintf_core(buf, n, fmt, ap);
         }
     }
 
-    __rxdk_ms_format_free(heap);
     return (size_t)needed == n ? needed : -1;
 }
 

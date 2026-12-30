@@ -139,21 +139,4 @@ typedef void *HMODULE;
 #define _FPCLASS_PNORM  0x0100  /* positive normal */
 #define _FPCLASS_PINF   0x0200  /* positive infinity */
 #endif
-#ifndef RXDK_DSOUND_FPCLASS
-#define RXDK_DSOUND_FPCLASS
-static __inline int _fpclass(double __x)
-{
-    /* Use the clang builtins directly: picolibc's non-builtin signbit/fpclassify
-       macros reference __signbit/__fpclassifyd which aren't linkable here. */
-    int __neg = __builtin_signbit(__x);
-    switch (__builtin_fpclassify(FP_NAN, FP_INFINITE, FP_NORMAL,
-                                 FP_SUBNORMAL, FP_ZERO, __x))
-    {
-    case FP_NAN:       return _FPCLASS_QNAN; /* can't distinguish S/Q NaN */
-    case FP_INFINITE:  return __neg ? _FPCLASS_NINF : _FPCLASS_PINF;
-    case FP_ZERO:      return __neg ? _FPCLASS_NZERO : _FPCLASS_PZERO;
-    case FP_SUBNORMAL: return __neg ? _FPCLASS_NDENORM : _FPCLASS_PDENORM;
-    default:           return __neg ? _FPCLASS_NNORM : _FPCLASS_PNORM;
-    }
-}
-#endif
+#include <float.h>   /* _fpclass: the body is libc's */

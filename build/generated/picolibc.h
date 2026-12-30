@@ -17,6 +17,11 @@
    picolibc narrows a wchar_t by truncation rather than through a locale's
    multibyte encoding, which is the behaviour Xbox paths and gamertags want. */
 #define __IO_WCHAR 1
+/* printf and scanf read Microsoft's format spellings: %I64, %I32, %I, %w, %S,
+   %C, and a bare %s/%c that follows the function's own width. */
+#define __IO_MS_FORMATS 1
+/* %n stores the count so far, as in Microsoft's CRT. */
+#define __IO_PERCENT_N 1
 /* Default printf/scanf I/O variant = double ('d'): float formatting/parsing for
    printf, scanf, and iostream num_put/num_get. Was 0 (no float -> picolibc
    emitted the "*float*" placeholder for %f/%g). */

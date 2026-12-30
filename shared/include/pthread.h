@@ -143,7 +143,7 @@ int pthread_barrier_wait(pthread_barrier_t *);
 
 /* ---- fork handlers: a title never fork()s, so registration is a no-op that
    always "succeeds" -- see runtime/xbox/posix_unsupported.c ---- */
-int pthread_atfork(void (*prepare)(void), void (*parent)(void), void (*child)(void));
+int pthread_atfork(void (__picolibc_cc *prepare)(void), void (__picolibc_cc *parent)(void), void (__picolibc_cc *child)(void));
 
 #ifdef __cplusplus
 }
