@@ -34,12 +34,14 @@ function Require-Submodules {
     }
 }
 
-# Locate the RXDK engine CLI: RXDK_CLI (a built Rxdk.Cli.dll) wins; otherwise a
-# sibling RXDK-Tools checkout's built dll, otherwise `dotnet run` against it.
+# Locate the RXDK engine CLI: RXDK_CLI (a built Rxdk.Cli.dll, or the installed
+# single-file Rxdk.Cli.exe) wins; otherwise a sibling RXDK-Tools checkout's built
+# dll, otherwise `dotnet run` against it.
 function Resolve-EngineCli {
     param([string]$RepoRoot)
     if ($env:RXDK_CLI -and (Test-Path -LiteralPath $env:RXDK_CLI)) {
-        return @{ Kind = 'dll'; Path = $env:RXDK_CLI }
+        $kind = if ($env:RXDK_CLI -like '*.exe') { 'exe' } else { 'dll' }
+        return @{ Kind = $kind; Path = $env:RXDK_CLI }
     }
     $toolsRoot = Join-Path (Split-Path $RepoRoot -Parent) 'RXDK-Tools'
     $proj = Join-Path $toolsRoot 'src\Rxdk.Cli'
@@ -51,7 +53,7 @@ function Resolve-EngineCli {
         if ($dll) { return @{ Kind = 'dll'; Path = $dll.FullName } }
         return @{ Kind = 'project'; Path = $proj }
     }
-    throw "RXDK engine CLI not found. Set RXDK_CLI to a built Rxdk.Cli.dll, or check out RXDK-Tools next to RXDK-Libs."
+    throw "RXDK engine CLI not found. Set RXDK_CLI to a built Rxdk.Cli.dll or the installed Rxdk.Cli.exe, or check out RXDK-Tools next to RXDK-Libs."
 }
 
 if (-not $SkipSubmoduleCheck) {
@@ -65,7 +67,10 @@ if ($NoHeaders) { $sdkArgs += '--no-headers' }
 
 function Invoke-Engine {
     param([string[]]$EngineArgs)
-    if ($cli.Kind -eq 'dll') {
+    if ($cli.Kind -eq 'exe') {
+        & $cli.Path @EngineArgs
+    }
+    elseif ($cli.Kind -eq 'dll') {
         & dotnet $cli.Path @EngineArgs
     }
     else {
